@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a problem you can reproduce in Venice Chat.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue will be public. Remove API keys, private chat text, balances, and personal details from your report and screenshots. Never attach your .env file.
+        [Report security problems privately](https://github.com/TheBlockchainGods/venice-chat/security/advisories/new).
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include your operating system, browser, Node.js version, and app version or commit if known.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce the problem?
+      description: Give numbered steps with sample messages. Include the model name if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Include any error code and a screenshot if useful. Remove private information first.
+    validations:
+      required: true

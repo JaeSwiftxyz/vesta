@@ -1,0 +1,5 @@
+# github: TheBlockchainGods
+custom:
+  - "https://github.com/TheBlockchainGods/venice-chat#support-this-project"
+  - "https://theblockchaingods.com"
+  # Add the Stripe URL from src/config/support.ts here when available.

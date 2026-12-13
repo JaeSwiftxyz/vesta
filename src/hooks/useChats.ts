@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadFileStore, loadLocalStore, saveFileStore, saveLocalStore } from "../lib/storage";
-import type { ChatMessage, ChatSession, ChatsStore, TokenUsage } from "../types";
+import { conversationKey } from "../lib/tokens";
+import type { ChatMessage, ChatSession, ChatsStore, ReplyUsage, TokenUsage } from "../types";
 
 function uid(): string {
   return crypto.randomUUID();
@@ -106,21 +107,38 @@ export function useChats(defaultModel: string) {
     updateActive({ messages });
   }
 
-  function appendUsage(delta: TokenUsage) {
+  function appendUsage(delta: ReplyUsage) {
     if (!activeId) return;
     setChats((prev) =>
-      prev.map((c) =>
-        c.id === activeId
-          ? {
-              ...c,
-              usage: {
-                promptTokens: c.usage.promptTokens + delta.promptTokens,
-                completionTokens: c.usage.completionTokens + delta.completionTokens,
-              },
-              updatedAt: Date.now(),
-            }
-          : c
-      )
+      prev.map((c) => {
+        if (c.id !== activeId) return c;
+        const usage: TokenUsage = c.usage || { promptTokens: 0, completionTokens: 0 };
+        const messages = c.messages.map((message, index) =>
+          index === c.messages.length - 1 && message.role === "assistant"
+            ? {
+                ...message,
+                costUsd: delta.costUsd,
+                usage: {
+                  promptTokens: delta.promptTokens,
+                  completionTokens: delta.completionTokens,
+                },
+              }
+            : message
+        );
+        return {
+          ...c,
+          messages,
+          usage: {
+            promptTokens: usage.promptTokens + delta.promptTokens,
+            completionTokens: usage.completionTokens + delta.completionTokens,
+          },
+          spentUsd: (c.spentUsd || 0) + delta.costUsd,
+          lastReplyUsd: delta.costUsd,
+          meterTokens: delta.promptTokens + delta.completionTokens,
+          meterKey: conversationKey(c.systemPrompt, messages),
+          updatedAt: Date.now(),
+        };
+      })
     );
   }
 

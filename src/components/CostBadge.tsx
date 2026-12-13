@@ -1,18 +1,32 @@
-import { estimateCostUsd, formatUsd } from "../lib/pricing";
-import type { ModelPricing, TokenUsage } from "../types";
+import { formatUsd } from "../lib/pricing";
 
 export function CostBadge({
-  usage,
-  pricing,
+  lastReplyUsd,
+  chatUsd,
+  allTimeUsd,
+  hasReply,
 }: {
-  usage: TokenUsage;
-  pricing?: ModelPricing | null;
+  lastReplyUsd: number | null;
+  chatUsd: number;
+  allTimeUsd: number;
+  hasReply: boolean;
 }) {
-  const cost = estimateCostUsd(usage, pricing);
+  const last =
+    lastReplyUsd == null ? (hasReply ? "Not recorded" : "None yet") : formatUsd(lastReplyUsd);
   return (
-    <div className="cost-badge" title="Estimate based on token usage and model prices from Venice">
-      <span className="cost-label">est. cost this chat</span>
-      <span className="cost-value">{formatUsd(cost)}</span>
+    <div className="cost-badge" title="Exact cost from Venice token counts and this model's price per 1M tokens">
+      <CostLine label="Last reply" value={last} />
+      <CostLine label="This chat" value={formatUsd(chatUsd)} />
+      <CostLine label="All time" value={formatUsd(allTimeUsd)} />
+    </div>
+  );
+}
+
+function CostLine({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="cost-line">
+      <span className="cost-label">{label}</span>
+      <span className="cost-value">{value}</span>
     </div>
   );
 }

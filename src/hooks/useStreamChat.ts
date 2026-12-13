@@ -1,10 +1,53 @@
 import { useRef, useState } from "react";
 import { streamChat } from "../api";
-import type { ChatMessage } from "../types";
+import { replyCostUsd } from "../lib/pricing";
+import type { ChatMessage, ModelPricing, ReplyUsage } from "../types";
 
 function uid(): string {
   return crypto.randomUUID();
 }
+
+type ApiMessage = {
+  role: string;
+  content: string | Array<{ type: string; text?: string; image_url?: { url: string } }>;
+};
+
+function toApiMessages(systemPrompt: string, messages: ChatMessage[]): ApiMessage[] {
+  const apiMessages: ApiMessage[] = [];
+  if (systemPrompt.trim()) {
+    apiMessages.push({ role: "system", content: systemPrompt.trim() });
+  }
+  for (const msg of messages) {
+    if (msg.role === "user" && msg.images?.length) {
+      apiMessages.push({
+        role: "user",
+        content: [
+          { type: "text", text: msg.content || " " },
+          ...msg.images.map((url) => ({
+            type: "image_url",
+            image_url: { url },
+          })),
+        ],
+      });
+    } else {
+      apiMessages.push({ role: msg.role, content: msg.content });
+    }
+  }
+  return apiMessages;
+}
+
+type CompleteOptions = {
+  model: string;
+  systemPrompt: string;
+  shown: ChatMessage[];
+  apiSource: ChatMessage[];
+  temperature: number;
+  maxTokens: number | null;
+  pricing?: ModelPricing | null;
+  onMessages: (messages: ChatMessage[]) => void;
+  onUsage: (usage: ReplyUsage) => void;
+  onSettled?: () => void;
+};
 
 export function useStreamChat() {
   const [streaming, setStreaming] = useState(false);
@@ -17,82 +60,56 @@ export function useStreamChat() {
     setStreaming(false);
   }
 
-  async function send(options: {
-    model: string;
-    systemPrompt: string;
-    history: ChatMessage[];
-    userText: string;
-    images?: string[];
-    onMessages: (messages: ChatMessage[]) => void;
-    onUsage: (promptTokens: number, completionTokens: number) => void;
-  }) {
+  async function complete(options: CompleteOptions) {
     setError(null);
-    const userMessage: ChatMessage = {
-      id: uid(),
-      role: "user",
-      content: options.userText,
-      images: options.images?.length ? options.images : undefined,
-      createdAt: Date.now(),
-    };
     const assistantMessage: ChatMessage = {
       id: uid(),
       role: "assistant",
       content: "",
+      modelId: options.model,
       createdAt: Date.now(),
     };
-
-    const nextMessages = [...options.history, userMessage, assistantMessage];
+    const nextMessages = [...options.shown, assistantMessage];
     options.onMessages(nextMessages);
-
-    const apiMessages: Array<{
-      role: string;
-      content:
-        | string
-        | Array<{ type: string; text?: string; image_url?: { url: string } }>;
-    }> = [];
-
-    if (options.systemPrompt.trim()) {
-      apiMessages.push({ role: "system", content: options.systemPrompt.trim() });
-    }
-
-    for (const msg of [...options.history, userMessage]) {
-      if (msg.role === "user" && msg.images?.length) {
-        apiMessages.push({
-          role: "user",
-          content: [
-            { type: "text", text: msg.content || " " },
-            ...msg.images.map((url) => ({
-              type: "image_url",
-              image_url: { url },
-            })),
-          ],
-        });
-      } else {
-        apiMessages.push({ role: msg.role, content: msg.content });
-      }
-    }
 
     const controller = new AbortController();
     abortRef.current = controller;
     setStreaming(true);
 
     let assembled = "";
+    let recorded = false;
+    let replyMeta: Pick<ChatMessage, "costUsd" | "usage"> = {};
+
+    const publish = () => {
+      options.onMessages(
+        nextMessages.map((message) =>
+          message.id === assistantMessage.id ? { ...message, content: assembled, ...replyMeta } : message
+        )
+      );
+    };
 
     try {
       await streamChat({
         model: options.model,
-        messages: apiMessages,
+        messages: toApiMessages(options.systemPrompt, options.apiSource),
+        temperature: Math.round(options.temperature * 10) / 10,
+        maxTokens: options.maxTokens,
         signal: controller.signal,
         handlers: {
           onDelta: (text) => {
             assembled += text;
-            const updated = nextMessages.map((m) =>
-              m.id === assistantMessage.id ? { ...m, content: assembled } : m
-            );
-            options.onMessages(updated);
+            publish();
           },
           onUsage: (promptTokens, completionTokens) => {
-            options.onUsage(promptTokens, completionTokens);
+            if (recorded) return;
+            recorded = true;
+            const costUsd = replyCostUsd(promptTokens, completionTokens, options.pricing);
+            replyMeta = {
+              costUsd,
+              usage: { promptTokens, completionTokens },
+            };
+            publish();
+            options.onUsage({ promptTokens, completionTokens, costUsd });
           },
           onDone: () => {
             setStreaming(false);
@@ -111,17 +128,76 @@ export function useStreamChat() {
       const message = err instanceof Error ? err.message : "Request failed.";
       setError(message);
       if (!assembled) {
-        options.onMessages([
-          ...options.history,
-          userMessage,
-          { ...assistantMessage, content: `Sorry: ${message}` },
-        ]);
+        assembled = message;
+        publish();
       }
     } finally {
       setStreaming(false);
       abortRef.current = null;
+      options.onSettled?.();
     }
   }
 
-  return { streaming, error, setError, send, stop };
+  function send(options: {
+    model: string;
+    systemPrompt: string;
+    history: ChatMessage[];
+    userText: string;
+    images?: string[];
+    temperature: number;
+    maxTokens: number | null;
+    pricing?: ModelPricing | null;
+    onMessages: (messages: ChatMessage[]) => void;
+    onUsage: (usage: ReplyUsage) => void;
+    onSettled?: () => void;
+  }) {
+    const userMessage: ChatMessage = {
+      id: uid(),
+      role: "user",
+      content: options.userText,
+      images: options.images?.length ? options.images : undefined,
+      createdAt: Date.now(),
+    };
+    const thread = [...options.history, userMessage];
+    return complete({
+      model: options.model,
+      systemPrompt: options.systemPrompt,
+      shown: thread,
+      apiSource: thread,
+      temperature: options.temperature,
+      maxTokens: options.maxTokens,
+      pricing: options.pricing,
+      onMessages: options.onMessages,
+      onUsage: options.onUsage,
+      onSettled: options.onSettled,
+    });
+  }
+
+  function retry(options: {
+    model: string;
+    systemPrompt: string;
+    shown: ChatMessage[];
+    history: ChatMessage[];
+    temperature: number;
+    maxTokens: number | null;
+    pricing?: ModelPricing | null;
+    onMessages: (messages: ChatMessage[]) => void;
+    onUsage: (usage: ReplyUsage) => void;
+    onSettled?: () => void;
+  }) {
+    return complete({
+      model: options.model,
+      systemPrompt: options.systemPrompt,
+      shown: options.shown,
+      apiSource: options.history,
+      temperature: options.temperature,
+      maxTokens: options.maxTokens,
+      pricing: options.pricing,
+      onMessages: options.onMessages,
+      onUsage: options.onUsage,
+      onSettled: options.onSettled,
+    });
+  }
+
+  return { streaming, error, setError, send, retry, stop };
 }

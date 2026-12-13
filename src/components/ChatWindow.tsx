@@ -1,14 +1,20 @@
 import { useEffect, useRef } from "react";
-import type { ChatMessage } from "../types";
+import type { ChatMessage, VeniceModel } from "../types";
 import { MessageBubble } from "./MessageBubble";
+import { RetryRow } from "./RetryRow";
 
 export function ChatWindow({
   messages,
   streaming,
+  models,
+  onRetry,
 }: {
   messages: ChatMessage[];
   streaming: boolean;
+  models: VeniceModel[];
+  onRetry: (modelId: string) => void;
 }) {
+  const last = messages.at(-1);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -29,6 +35,9 @@ export function ChatWindow({
       {messages.map((m) => (
         <MessageBubble key={m.id} message={m} />
       ))}
+      {!streaming && last?.role === "assistant" && last.content && (
+        <RetryRow key={last.id} models={models} currentModel={last.modelId} onRetry={onRetry} />
+      )}
       <div ref={endRef} />
     </div>
   );

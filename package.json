@@ -2,6 +2,18 @@
   "name": "venice-chat",
   "private": true,
   "version": "1.0.0",
+  "description": "A local desktop browser chat app that uses your own Venice.ai API credits.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TheBlockchainGods/venice-chat.git"
+  },
+  "homepage": "https://github.com/TheBlockchainGods/venice-chat#readme",
+  "bugs": {
+    "url": "https://github.com/TheBlockchainGods/venice-chat/issues"
+  },
+  "license": "MIT",
+  "author": "Josh Walker AKA JUST G",
+  "keywords": ["venice-ai", "ai-chat", "chatbot", "llm", "byok", "react", "vite"],
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n server,web -c cyan,magenta \"npm run server\" \"npm run client\"",
@@ -14,6 +26,7 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "qrcode.react": "^4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-markdown": "^9.0.3",

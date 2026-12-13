@@ -59,7 +59,7 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
   return (
     <article className={`bubble ${isUser ? "user" : "assistant"}`}>
       <div className="bubble-meta">
-        <span>{isUser ? "You" : "Venice"}</span>
+        <span className="bubble-who">{isUser ? "You" : message.modelId || "Venice"}</span>
         {!isUser && message.content && (
           <button
             type="button"

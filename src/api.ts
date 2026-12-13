@@ -31,6 +31,8 @@ export async function streamChat(options: {
       | string
       | Array<{ type: string; text?: string; image_url?: { url: string } }>;
   }>;
+  temperature: number;
+  maxTokens: number | null;
   signal: AbortSignal;
   handlers: StreamHandlers;
 }): Promise<void> {
@@ -41,6 +43,8 @@ export async function streamChat(options: {
       model: options.model,
       messages: options.messages,
       stream: true,
+      temperature: options.temperature,
+      ...(options.maxTokens ? { maxTokens: options.maxTokens } : {}),
     }),
     signal: options.signal,
   });
@@ -79,14 +83,19 @@ export async function streamChat(options: {
       try {
         const json = JSON.parse(payload) as {
           choices?: Array<{ delta?: { content?: string } }>;
-          usage?: { prompt_tokens?: number; completion_tokens?: number };
+          usage?: {
+            prompt_tokens?: number;
+            completion_tokens?: number;
+            promptTokens?: number;
+            completionTokens?: number;
+          };
         };
         const delta = json.choices?.[0]?.delta?.content;
         if (delta) options.handlers.onDelta(delta);
         if (json.usage) {
           options.handlers.onUsage(
-            Number(json.usage.prompt_tokens || 0),
-            Number(json.usage.completion_tokens || 0)
+            Number(json.usage.prompt_tokens ?? json.usage.promptTokens ?? 0),
+            Number(json.usage.completion_tokens ?? json.usage.completionTokens ?? 0)
           );
         }
       } catch {

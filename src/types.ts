@@ -5,20 +5,29 @@ export interface ChatMessage {
   role: Role;
   content: string;
   images?: string[];
+  modelId?: string;
+  usage?: TokenUsage;
+  costUsd?: number;
   createdAt: number;
 }
 
 export interface ModelPricing {
   inputPerMillionUsd: number;
   outputPerMillionUsd: number;
+  extended?: {
+    contextTokenThreshold: number;
+    inputPerMillionUsd: number;
+    outputPerMillionUsd: number;
+  } | null;
 }
 
 export interface VeniceModel {
   id: string;
   name: string;
   supportsVision: boolean;
+  uncensored?: boolean;
+  contextTokens?: number;
   pricing: ModelPricing;
-  preferred?: boolean;
 }
 
 export interface TokenUsage {
@@ -31,10 +40,29 @@ export interface ChatSession {
   title: string;
   model: string;
   systemPrompt: string;
+  presetId?: string | null;
   messages: ChatMessage[];
   usage: TokenUsage;
+  spentUsd?: number;
+  lastReplyUsd?: number | null;
+  meterKey?: string;
+  meterTokens?: number;
+  temperature?: number;
+  maxTokens?: number | null;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface PromptPreset {
+  id: string;
+  name: string;
+  prompt: string;
+}
+
+export interface ReplyUsage {
+  promptTokens: number;
+  completionTokens: number;
+  costUsd: number;
 }
 
 export interface ModelsResponse {

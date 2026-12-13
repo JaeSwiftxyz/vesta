@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { InfoTip } from "./InfoTip";
 
 export function Composer({
   disabled,
@@ -6,15 +7,28 @@ export function Composer({
   supportsVision,
   onSend,
   onStop,
+  tokenText,
+  tokenWarn,
+  temperature,
+  maxTokens,
+  onTemperature,
+  onMaxTokens,
 }: {
   disabled?: boolean;
   streaming: boolean;
   supportsVision: boolean;
   onSend: (text: string, images: string[]) => void;
   onStop: () => void;
+  tokenText?: string;
+  tokenWarn?: boolean;
+  temperature: number;
+  maxTokens: number | null;
+  onTemperature: (value: number) => void;
+  onMaxTokens: (value: number | null) => void;
 }) {
   const [text, setText] = useState("");
   const [images, setImages] = useState<string[]>([]);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -67,6 +81,62 @@ export function Composer({
         }
       }}
     >
+      {tokenText && (
+        <p className={`token-meter ${tokenWarn ? "warn" : ""}`} role="status">
+          {tokenText}
+        </p>
+      )}
+
+      <div className="advanced">
+        <button
+          type="button"
+          className={`btn btn-ghost tiny ${advancedOpen ? "active" : ""}`}
+          aria-expanded={advancedOpen}
+          onClick={() => setAdvancedOpen((open) => !open)}
+        >
+          Advanced
+        </button>
+        {advancedOpen && (
+          <div className="advanced-panel">
+            <label className="slider-row">
+              <span className="field-label">Temperature</span>
+              <input
+                type="range"
+                min={0}
+                max={2}
+                step={0.1}
+                value={temperature}
+                aria-label="Temperature"
+                onChange={(e) => onTemperature(Number(e.target.value))}
+              />
+              <span className="cost-value">{temperature.toFixed(1)}</span>
+            </label>
+            <label className="slider-row">
+              <span className="field-label">Max tokens</span>
+              <input
+                className="text-input narrow"
+                type="number"
+                min={1}
+                step={1}
+                inputMode="numeric"
+                placeholder="Model default"
+                aria-label="Max tokens"
+                value={maxTokens ?? ""}
+                onChange={(e) => {
+                  const raw = e.target.value.trim();
+                  if (!raw) {
+                    onMaxTokens(null);
+                    return;
+                  }
+                  const next = Number(raw);
+                  if (Number.isInteger(next) && next > 0) onMaxTokens(next);
+                }}
+              />
+            </label>
+          </div>
+        )}
+      </div>
+
       {supportsVision && images.length > 0 && (
         <div className="composer-previews">
           {images.map((src, i) => (
@@ -99,15 +169,17 @@ export function Composer({
                 e.target.value = "";
               }}
             />
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={disabled || streaming}
-              onClick={() => fileRef.current?.click()}
-              title="Attach image"
-            >
-              Image
-            </button>
+            <div className="action-pair">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={disabled || streaming}
+                onClick={() => fileRef.current?.click()}
+              >
+                Image
+              </button>
+              <InfoTip label="Image" text="Attach up to 4 images. Only works with vision models." />
+            </div>
           </>
         )}
 

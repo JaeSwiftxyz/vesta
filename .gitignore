@@ -10,3 +10,6 @@ logs/
 Thumbs.db
 *.log
 data/
+coverage/
+.vscode/
+.idea/

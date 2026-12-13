@@ -4,6 +4,9 @@ import express from "express";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readBalances } from "./balance.js";
+import { createRecords } from "./records.js";
+import { getTextModels } from "./veniceModels.js";
 
 dotenv.config({ path: path.join(path.dirname(fileURLToPath(import.meta.url)), "..", ".env") });
 
@@ -25,12 +28,7 @@ const WEB_PORT = envPort("VENICE_CHAT_WEB_PORT", 5173);
 const VENICE_BASE = "https://api.venice.ai/api/v1";
 const DATA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data");
 const CHATS_FILE = path.join(DATA_DIR, "chats.local.json");
-
-const PREFERRED_MODELS = [
-  "deepseek-v4-1-flash-1017-uncensored",
-  "venice-uncensored-1-2",
-  "glm-5-3-flash-uncensored",
-];
+const records = createRecords(DATA_DIR);
 
 const app = express();
 app.use(
@@ -64,29 +62,21 @@ function friendlyError(status, bodyText) {
     // keep raw text
   }
 
+  const detail = String(message || "").trim();
+  let plain = `Error ${status}: ${detail || "Venice rejected the request."}`;
   if (status === 401 && code.includes("PRO_ONLY")) {
-    return { status, message: "This model needs a Venice Pro plan, pick another model." };
+    plain = "401 PRO_ONLY_MODEL: This model needs a paid plan.";
+  } else if (status === 402 || code.includes("INSUFFICIENT_BALANCE")) {
+    plain = "402: You're out of balance.";
+  } else if (status === 429) {
+    plain = "429: Too many requests, try again in a few seconds.";
+  } else if (status === 401 && !getApiKey()) {
+    plain = "401: No API key found. Open the .env file in the project folder and paste your Venice key after VENICE_API_KEY=";
+  } else if (status === 401) {
+    plain = "401: Venice rejected the API key. Check the value in the .env file in the project folder.";
   }
-  if (status === 402 || code.includes("INSUFFICIENT_BALANCE")) {
-    return { status, message: "You're out of Venice credits." };
-  }
-  if (status === 429) {
-    return { status, message: "Too many requests, try again in a few seconds." };
-  }
-  if (status === 401 && !getApiKey()) {
-    return {
-      status,
-      message: "No API key found. Open .env in this project and paste your Venice key after VENICE_API_KEY=",
-    };
-  }
-  if (status === 401) {
-    return {
-      status,
-      message: "Venice rejected the API key. Check the value in .env (do not share it).",
-    };
-  }
-
-  return { status, message: `Error ${status}: ${message}` };
+  if (detail && !plain.includes(detail)) plain = `${plain} Venice said: ${detail}`;
+  return { status, message: plain };
 }
 
 function redact(value) {
@@ -94,57 +84,6 @@ function redact(value) {
   const key = getApiKey();
   if (!key) return value;
   return value.split(key).join("[redacted]");
-}
-
-function isTextModel(model) {
-  const type = String(model?.type || model?.model_spec?.type || "").toLowerCase();
-  if (type.includes("image") || type.includes("audio") || type.includes("embedding") || type.includes("tts") || type.includes("asr")) {
-    return false;
-  }
-  const id = String(model?.id || "").toLowerCase();
-  if (id.includes("embed") || id.includes("tts") || id.includes("whisper") || id.includes("image") || id.includes("flux") || id.includes("sdxl")) {
-    return false;
-  }
-  return true;
-}
-
-function supportsVision(model) {
-  const caps = model?.model_spec?.capabilities || model?.capabilities || {};
-  return Boolean(
-    caps.supportsVision ||
-      caps.vision ||
-      caps.supports_vision ||
-      model?.supports_vision ||
-      model?.supportsVision
-  );
-}
-
-function extractPricing(model) {
-  const pricing = model?.model_spec?.pricing || model?.pricing || {};
-  const input =
-    Number(pricing?.input?.usd ?? pricing?.input ?? pricing?.prompt ?? pricing?.input_cost_per_token) || 0;
-  const output =
-    Number(pricing?.output?.usd ?? pricing?.output ?? pricing?.completion ?? pricing?.output_cost_per_token) || 0;
-
-  // Venice docs often list USD per 1M tokens. If values look like per-token tiny decimals, keep as-is.
-  // If values are like 0.50, treat as USD per 1M tokens.
-  const looksPerMillion = input >= 0.01 || output >= 0.01 || pricing?.input?.usd != null || pricing?.output?.usd != null;
-
-  return {
-    inputPerMillionUsd: looksPerMillion ? input : input * 1_000_000,
-    outputPerMillionUsd: looksPerMillion ? output : output * 1_000_000,
-    raw: pricing,
-  };
-}
-
-function normalizeModel(model) {
-  return {
-    id: model.id,
-    name: model?.model_spec?.name || model?.name || model.id,
-    supportsVision: supportsVision(model),
-    pricing: extractPricing(model),
-    preferred: PREFERRED_MODELS.includes(model.id),
-  };
 }
 
 app.get("/api/health", (_req, res) => {
@@ -155,39 +94,89 @@ app.get("/api/models", async (_req, res) => {
   const key = getApiKey();
   if (!key) {
     return res.status(401).json({
-      message: "No API key found. Open .env in this project and paste your Venice key after VENICE_API_KEY=",
+      message: "401: No API key found. Open the .env file in the project folder and paste your Venice key after VENICE_API_KEY=",
     });
   }
 
   try {
-    const response = await fetch(`${VENICE_BASE}/models`, {
+    const payload = await getTextModels(key);
+    res.json(payload);
+  } catch (error) {
+    if (error?.bodyText) {
+      const err = friendlyError(error.status || 500, error.bodyText);
+      return res.status(err.status).json({ message: err.message });
+    }
+    res.status(500).json({ message: redact(`Could not reach Venice: ${error.message}`) });
+  }
+});
+
+app.get("/api/balance", async (_req, res) => {
+  const key = getApiKey();
+  if (!key) {
+    return res.status(401).json({
+      usd: null,
+      diem: null,
+      message: "401: No API key found. Open the .env file in the project folder and paste your Venice key after VENICE_API_KEY=",
+    });
+  }
+
+  try {
+    const response = await fetch(`${VENICE_BASE}/api_keys/rate_limits`, {
       headers: { Authorization: authorizationHeader(key) },
     });
     const text = await response.text();
     if (!response.ok) {
       const err = friendlyError(response.status, text);
-      return res.status(err.status).json({ message: err.message });
+      return res.status(err.status).json({ usd: null, diem: null, message: err.message });
     }
-
-    const data = JSON.parse(text);
-    const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
-    const textModels = list.filter(isTextModel).map(normalizeModel);
-
-    textModels.sort((a, b) => {
-      const ai = PREFERRED_MODELS.indexOf(a.id);
-      const bi = PREFERRED_MODELS.indexOf(b.id);
-      if (ai !== -1 || bi !== -1) {
-        return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
-      }
-      return a.id.localeCompare(b.id);
-    });
-
-    res.json({
-      defaultModel: PREFERRED_MODELS.find((id) => textModels.some((m) => m.id === id)) || textModels[0]?.id || "",
-      models: textModels,
-    });
+    const json = JSON.parse(text);
+    const parsed = readBalances(json);
+    if (!parsed.ok) {
+      console.log(`Venice rate_limits shape: ${redact(JSON.stringify(json))}`);
+    }
+    res.json({ usd: parsed.usd, diem: parsed.diem });
   } catch (error) {
-    res.status(500).json({ message: redact(`Could not reach Venice: ${error.message}`) });
+    res.status(500).json({
+      usd: null,
+      diem: null,
+      message: redact(`Could not reach Venice: ${error.message}`),
+    });
+  }
+});
+
+app.get("/api/spend", async (_req, res) => {
+  try {
+    res.json(await records.readSpend());
+  } catch {
+    res.status(500).json({ message: "Could not read the all-time total." });
+  }
+});
+
+app.post("/api/spend", async (req, res) => {
+  const addUsd = Number(req.body?.addUsd);
+  if (!Number.isFinite(addUsd) || addUsd < 0) {
+    return res.status(400).json({ message: "Missing a cost to add." });
+  }
+  try {
+    res.json(await records.addSpend(addUsd));
+  } catch {
+    res.status(500).json({ message: "Could not save the all-time total." });
+  }
+});
+
+app.get("/api/presets", async (_req, res) => {
+  try {
+    res.json(await records.readPresets());
+  } catch {
+    res.status(500).json({ message: "Could not read system prompt presets." });
+  }
+});
+
+app.put("/api/presets", async (req, res) => {
+  try {
+    res.json(await records.savePresets(req.body?.presets));
+  } catch {
+    res.status(500).json({ message: "Could not save system prompt presets." });
   }
 });
 
@@ -195,14 +184,28 @@ app.post("/api/chat", async (req, res) => {
   const key = getApiKey();
   if (!key) {
     return res.status(401).json({
-      message: "No API key found. Open .env in this project and paste your Venice key after VENICE_API_KEY=",
+      message: "401: No API key found. Open the .env file in the project folder and paste your Venice key after VENICE_API_KEY=",
     });
   }
 
-  const { model, messages, stream = true } = req.body || {};
+  const { model, messages, stream = true, temperature, maxTokens } = req.body || {};
   if (!model || !Array.isArray(messages)) {
     return res.status(400).json({ message: "Missing model or messages." });
   }
+
+  const payload = {
+    model,
+    messages,
+    stream: Boolean(stream),
+    venice_parameters: {
+      include_venice_system_prompt: false,
+    },
+  };
+  const temp = Number(temperature);
+  if (Number.isFinite(temp)) payload.temperature = Math.min(2, Math.max(0, temp));
+  const limit = Number(maxTokens);
+  if (Number.isInteger(limit) && limit > 0) payload.max_completion_tokens = limit;
+  if (payload.stream) payload.stream_options = { include_usage: true };
 
   try {
     const response = await fetch(`${VENICE_BASE}/chat/completions`, {
@@ -211,14 +214,7 @@ app.post("/api/chat", async (req, res) => {
         Authorization: authorizationHeader(key),
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        model,
-        messages,
-        stream: Boolean(stream),
-        venice_parameters: {
-          include_venice_system_prompt: false,
-        },
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (!response.ok) {

@@ -9,12 +9,12 @@ export function SystemPrompt({
 }) {
   return (
     <label className="system-prompt">
-      <span className="field-label">System prompt (optional)</span>
+      <span className="prompt-label">Instructions (optional)</span>
       <textarea
         value={value}
         disabled={disabled}
         rows={2}
-        placeholder="Standing instructions the AI follows for this whole chat"
+        placeholder="Example: Explain every term in plain English."
         onChange={(e) => onChange(e.target.value)}
       />
     </label>

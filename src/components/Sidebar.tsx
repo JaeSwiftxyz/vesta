@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ChatSession } from "../types";
 
 export function Sidebar({
@@ -19,6 +20,16 @@ export function Sidebar({
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const visible = needle
+    ? chats.filter((chat) => {
+        if (chat.title.toLowerCase().includes(needle)) return true;
+        if (chat.systemPrompt.toLowerCase().includes(needle)) return true;
+        return chat.messages.some((message) => message.content.toLowerCase().includes(needle));
+      })
+    : chats;
+
   return (
     <>
       <div
@@ -38,10 +49,19 @@ export function Sidebar({
           <button type="button" className="btn btn-primary" onClick={onNew}>
             New chat
           </button>
+          <input
+            className="search-input"
+            type="search"
+            value={query}
+            placeholder="Search chats"
+            aria-label="Search chats"
+            onChange={(e) => setQuery(e.target.value)}
+          />
         </div>
 
         <div className="chat-list" role="list">
-          {chats.map((chat) => (
+          {needle && !visible.length && <p className="chat-meta">No matching chats.</p>}
+          {visible.map((chat) => (
             <div
               key={chat.id}
               role="listitem"
