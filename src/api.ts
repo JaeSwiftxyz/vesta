@@ -1,0 +1,99 @@
+import { messageFromErrorPayload } from "./lib/errors";
+import type { ModelsResponse } from "./types";
+
+export async function fetchModels(): Promise<ModelsResponse> {
+  const res = await fetch("/api/models");
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(messageFromErrorPayload(res.status, data));
+  }
+  return data as ModelsResponse;
+}
+
+export async function fetchHealth(): Promise<{ ok: boolean; hasKey: boolean }> {
+  const res = await fetch("/api/health");
+  if (!res.ok) throw new Error("Helper server is not responding.");
+  return res.json();
+}
+
+export type StreamHandlers = {
+  onDelta: (text: string) => void;
+  onUsage: (promptTokens: number, completionTokens: number) => void;
+  onDone: () => void;
+  onError: (message: string) => void;
+};
+
+export async function streamChat(options: {
+  model: string;
+  messages: Array<{
+    role: string;
+    content:
+      | string
+      | Array<{ type: string; text?: string; image_url?: { url: string } }>;
+  }>;
+  signal: AbortSignal;
+  handlers: StreamHandlers;
+}): Promise<void> {
+  const res = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: options.model,
+      messages: options.messages,
+      stream: true,
+    }),
+    signal: options.signal,
+  });
+
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(messageFromErrorPayload(res.status, data));
+  }
+
+  if (!res.body) {
+    throw new Error("No response stream from the helper server.");
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const chunks = buffer.split("\n");
+    buffer = chunks.pop() || "";
+
+    for (const line of chunks) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith(":")) continue;
+      if (!trimmed.startsWith("data:")) continue;
+      const payload = trimmed.slice(5).trim();
+      if (payload === "[DONE]") {
+        options.handlers.onDone();
+        return;
+      }
+
+      try {
+        const json = JSON.parse(payload) as {
+          choices?: Array<{ delta?: { content?: string } }>;
+          usage?: { prompt_tokens?: number; completion_tokens?: number };
+        };
+        const delta = json.choices?.[0]?.delta?.content;
+        if (delta) options.handlers.onDelta(delta);
+        if (json.usage) {
+          options.handlers.onUsage(
+            Number(json.usage.prompt_tokens || 0),
+            Number(json.usage.completion_tokens || 0)
+          );
+        }
+      } catch {
+        // ignore partial JSON lines
+      }
+    }
+  }
+
+  options.handlers.onDone();
+}

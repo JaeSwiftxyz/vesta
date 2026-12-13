@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+*.local.json
+node_modules
+dist
+logs/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+*.log
+data/
