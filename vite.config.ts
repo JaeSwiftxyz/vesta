@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -15,7 +16,7 @@ export default defineConfig(({ mode }) => {
     "default-src 'self'", "base-uri 'none'", "object-src 'none'", "script-src 'self'",
     "script-src-attr 'none'", "style-src 'self'", "style-src-attr 'none'", "font-src 'self'",
     "img-src 'self' data: blob:", "connect-src https://api.venice.ai", "media-src 'none'",
-    "frame-src 'none'", "worker-src 'none'", "manifest-src 'none'", "form-action 'none'"
+    "frame-src 'none'", "worker-src 'none'", "manifest-src 'self'", "form-action 'none'"
   ].join("; ");
   let revision = "";
   if (standalone && process.env.GITHUB_ACTIONS === "true") {
@@ -31,10 +32,15 @@ export default defineConfig(({ mode }) => {
     define: { __REVISION__: JSON.stringify(revision) },
     ...(standalone && {
       envDir: "pages",
-      publicDir: browser ? "pages" : false,
       build: { outDir: browser ? "dist-browser" : "dist-desktop", assetsInlineLimit: 0 },
     }),
-    plugins: [react(), standalone && {
+    plugins: [react(), browser && {
+      name: "pages-cname",
+      apply: "build",
+      generateBundle() {
+        this.emitFile({ type: "asset", fileName: "CNAME", source: readFileSync(new URL("./pages/CNAME", import.meta.url)) });
+      },
+    }, standalone && {
       name: "standalone-html",
       transformIndexHtml: {
         order: "pre",

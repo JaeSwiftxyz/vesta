@@ -1,7 +1,7 @@
 import { browser, standalone } from "./config/mode";
 import { changeCredential, watchCredentials } from "./services/credentials";
-import { Settings } from "./components/Trust";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { GetStarted, Safety, Settings } from "./components/Trust";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { fetchHealth, fetchModels } from "./api";
 import { BalanceBadge } from "./components/BalanceBadge";
 import { ChatWindow } from "./components/ChatWindow";
@@ -26,12 +26,15 @@ export default function App() {
   const [models, setModels] = useState<VeniceModel[]>([]);
   const [defaultModel, setDefaultModel] = useState(FALLBACK_DEFAULT);
   const [bootError, setBootError] = useState<string | null>(null);
-  const [hasKey, setHasKey] = useState(!standalone);
+  const [hasKey, setHasKey] = useState<boolean | null>(standalone ? null : true);
   const [remembered, setRemembered] = useState(false);
   const [generation, refresh] = useState(0);
   const [credentialError, setCredentialError] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const settings = useRef<HTMLDialogElement>(null);
+  const safety = useRef<HTMLDialogElement>(null);
+  const [draft, setDraft] = useState("");
+  const pendingDraft = useRef<{ chatId: string; confirmed: boolean } | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showSystem, setShowSystem] = useState(false);
   const instructionsButton = useRef<HTMLButtonElement>(null);
@@ -53,15 +56,26 @@ export default function App() {
   } = useChats(defaultModel);
 
   const { streaming, error, setError, send, retry, stop } = useStreamChat();
-  const balance = useBalance(balanceTick, standalone ? hasKey : true);
+  const balance = useBalance(balanceTick, !standalone || hasKey === true);
   const { totalUsd, addSpend } = useSpend();
   const { presets, savePreset, deletePreset } = usePresets();
+
+  const needsKey = standalone && hasKey === false;
+
+  function openSettings() {
+    setCredentialError(false);
+    settings.current?.showModal();
+  }
+
+  function openSafety() {
+    safety.current?.showModal();
+  }
 
   function resetAccount() {
     stop();
     setError(null);
     setBootError(null);
-    setHasKey(false);
+    setHasKey(null);
     setRemembered(false);
     setModels([]);
     refresh((n) => n + 1);
@@ -72,10 +86,14 @@ export default function App() {
     try {
       await changeCredential(value, remember);
       setCredentialError(false);
-    } catch {
-      setCredentialError(true);
-    } finally {
+      if (pendingDraft.current) pendingDraft.current.confirmed = value !== null;
       resetAccount();
+      return true;
+    } catch {
+      if (pendingDraft.current) pendingDraft.current.confirmed = false;
+      setCredentialError(true);
+      resetAccount();
+      return false;
     }
   }
 
@@ -83,7 +101,10 @@ export default function App() {
     if (!standalone) return;
     const warn = () => setUnsaved(true);
     window.addEventListener("venice-storage-error", warn);
-    const unwatch = browser ? watchCredentials(resetAccount) : undefined;
+    const unwatch = browser ? watchCredentials(() => {
+      if (pendingDraft.current) pendingDraft.current.confirmed = false;
+      resetAccount();
+    }) : undefined;
     return () => {
       window.removeEventListener("venice-storage-error", warn);
       unwatch?.();
@@ -112,6 +133,7 @@ export default function App() {
         setBootError(null);
       } catch (err) {
         if (cancelled) return;
+        setHasKey((current) => current ?? false);
         setBootError(err instanceof Error ? err.message : "Could not load models.");
       }
     })();
@@ -154,24 +176,43 @@ export default function App() {
     setBalanceTick((n) => n + 1);
   }
 
-  const keyWarning = credentialError && (
-    <div className="banner" role="alert">Could not update key storage. Check your device settings and try again.</div>
-  );
+  function sendMessage(text: string, images: string[]) {
+    if (!activeChat) return false;
+    if (standalone && !hasKey) {
+      pendingDraft.current = { chatId: activeChat.id, confirmed: false };
+      openSettings();
+      return false;
+    }
+    const model = selectedModel ?? (standalone ? models.find((item) => item.id === defaultModel) : null);
+    pendingDraft.current = null;
+    setDraft("");
+    maybeAutoTitle(text);
+    void send({
+      model: standalone && model ? model.id : activeChat.model || defaultModel,
+      systemPrompt: activeChat.systemPrompt,
+      history: activeChat.messages,
+      userText: text,
+      images,
+      temperature: activeChat.temperature ?? 0.7,
+      maxTokens: activeChat.maxTokens ?? null,
+      pricing: model?.pricing ?? null,
+      onMessages: setMessages,
+      onUsage: recordUsage,
+      onSettled: settle,
+    });
+    return true;
+  }
 
-  if (standalone && !hasKey) return (
-    <main className="main welcome">
-      <header className="topbar">
-        <span className="brand"><span className="brand-mark" aria-hidden />Venice Chat</span>
-        <Help /><Support />
-      </header>
-      {keyWarning}
-      {bootError && <div className="banner" role="alert">{bootError}</div>}
-      <section className="connect">
-        <Settings key={generation} connected={false} remembered={false} save={save} />
-      </section>
-      <Credit />
-    </main>
-  );
+  const sendSavedDraft = useEffectEvent(() => sendMessage(draft.trim(), []));
+  useEffect(() => {
+    const pending = pendingDraft.current;
+    if (!pending) return;
+    if (pending.chatId !== activeChat?.id) {
+      pendingDraft.current = null;
+    } else if (pending.confirmed && hasKey && models.length && !streaming) {
+      sendSavedDraft();
+    }
+  }, [activeChat?.id, hasKey, models, streaming]);
 
   return (
     <div className="app-shell">
@@ -187,7 +228,7 @@ export default function App() {
       />
 
       <main className="main">
-        <header className="topbar">
+        <header className={`topbar${standalone ? " standalone-topbar" : ""}`}>
           <button
             type="button"
             className="btn btn-ghost menu-btn"
@@ -202,6 +243,7 @@ export default function App() {
               models={models}
               value={activeChat?.model || defaultModel}
               disabled={streaming || !hasKey}
+              needsKey={standalone && !hasKey}
               onChange={(id) => updateActive({ model: id })}
             />
             <div className="chat-tools">
@@ -237,26 +279,42 @@ export default function App() {
           </div>
 
           <div className="topbar-stats">
-            <BalanceBadge usd={balance.usd} diem={balance.diem} />
-            {activeChat && (
-              <CostBadge
-                lastReplyUsd={activeChat.lastReplyUsd ?? null}
-                chatUsd={activeChat.spentUsd || 0}
-                allTimeUsd={totalUsd}
-                hasReply={activeChat.messages.some((message) => message.role === "assistant")}
-              />
-            )}
+            <BalanceBadge usd={balance.usd} diem={balance.diem} needsKey={standalone && !hasKey} />
+            <CostBadge
+              lastReplyUsd={activeChat?.lastReplyUsd ?? null}
+              chatUsd={activeChat?.spentUsd || 0}
+              allTimeUsd={totalUsd}
+              hasReply={Boolean(activeChat?.messages.some((message) => message.role === "assistant"))}
+            />
           </div>
-          <Help />
-          <Support />
+          <div className="header-actions">
+            {standalone && <>
+              <button className={`btn btn-ghost header-action${needsKey ? " settings-highlight" : ""}`}
+                type="button" aria-label="Settings" aria-haspopup="dialog" onClick={openSettings}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+                  <path d="M10 3h4l.7 2.5 2 .9 2.3-1.2 2 3.5-1.8 1.8v2.9l1.8 1.8-2 3.5-2.3-1.2-2 .9L14 21h-4l-.7-2.6-2-.9L5 18.7l-2-3.5 1.8-1.8v-2.9L3 8.7l2-3.5 2.3 1.2 2-.9L10 3Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <span>Settings</span>
+              </button>
+              <button className="btn btn-ghost header-action" type="button" aria-label="Is this safe?"
+                aria-haspopup="dialog" onClick={openSafety}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10Z" /><path d="m9 12 2 2 4-4" />
+                </svg>
+                <span>Is this safe?</span>
+              </button>
+            </>}
+            <Help />
+            <Support />
+          </div>
         </header>
 
-        {standalone && hasKey && (
-          <dialog onClose={(event) => event.currentTarget.querySelector("form")?.reset()} ref={settings} className="trust" aria-label="Settings">
-            <Settings key={generation} connected remembered={remembered} save={save} close={() => settings.current?.close()} />
-          </dialog>
-        )}
-        {keyWarning}
+        <dialog onClose={(event) => event.currentTarget.querySelector("form")?.reset()} ref={settings} className="trust" aria-label="Settings">
+          <Settings key={generation} connected={!!hasKey} remembered={remembered} failed={credentialError}
+            save={save} close={() => settings.current?.close()} openSafety={openSafety} />
+        </dialog>
+        <Safety panel={safety} />
         {unsaved && <div className="banner" role="alert">Some changes could not be saved. Save important chats before closing and check your storage space.</div>}
         {(bootError || error) && (
           <div className="banner" role="alert">
@@ -287,6 +345,7 @@ export default function App() {
           )}
           <ChatWindow
             messages={activeChat?.messages || []}
+            empty={needsKey ? <GetStarted openSettings={openSettings} openSafety={openSafety} /> : undefined}
             streaming={streaming}
             models={hasKey && ready ? models : []}
             onRetry={(modelId) => {
@@ -313,7 +372,12 @@ export default function App() {
         </div>
 
         <Composer
-          disabled={!ready || !hasKey || !activeChat}
+          disabled={!ready || (!standalone && !hasKey) || !activeChat}
+          text={draft}
+          onText={(text) => {
+            pendingDraft.current = null;
+            setDraft(text);
+          }}
           streaming={streaming}
           supportsVision={Boolean(selectedModel?.supportsVision)}
           tokenText={meter.text}
@@ -323,25 +387,9 @@ export default function App() {
           onTemperature={(value) => updateActive({ temperature: value })}
           onMaxTokens={(value) => updateActive({ maxTokens: value })}
           onStop={stop}
-          onSend={(text, images) => {
-            if (!activeChat) return;
-            maybeAutoTitle(text);
-            void send({
-              model: activeChat.model || defaultModel,
-              systemPrompt: activeChat.systemPrompt,
-              history: activeChat.messages,
-              userText: text,
-              images,
-              temperature: activeChat.temperature ?? 0.7,
-              maxTokens: activeChat.maxTokens ?? null,
-              pricing: selectedModel?.pricing ?? null,
-              onMessages: setMessages,
-              onUsage: recordUsage,
-              onSettled: settle,
-            });
-          }}
+          onSend={sendMessage}
         />
-        <Credit openSettings={standalone && hasKey ? () => settings.current?.showModal() : undefined} />
+        <Credit openSettings={openSettings} openSafety={openSafety} />
       </main>
     </div>
   );

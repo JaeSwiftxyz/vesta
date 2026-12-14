@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { standalone } from "../config/mode";
-import { Build, Safety, SupportNote } from "./Trust";
+import { Build, SupportNote } from "./Trust";
 import { QRCodeSVG } from "qrcode.react";
 import { support } from "../config/support";
 
@@ -166,17 +165,40 @@ function Wallet({ coin, expanded, onToggle }: {
 
 const { x, linkedin, justG, claudeWar } = support.sites;
 const links = [
-  { href: x, label: "X: @TBG_JUST_G", description: "Josh Walker on X" },
-  { href: linkedin, label: "LinkedIn", description: "Josh Walker on LinkedIn" },
-  { href: justG, label: new URL(justG).hostname },
-  { href: claudeWar, label: new URL(claudeWar).hostname },
+  {
+    href: x,
+    label: "X: @TBG_JUST_G",
+    description: "Josh Walker on X",
+    icon: <path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3L12 14.6 5.5 22H2.3l7.4-8.5L2 2h6.5l4.5 6.7L18.9 2Zm-1.1 18h1.7L7.6 3.9H5.8Z" />,
+  },
+  {
+    href: linkedin,
+    label: "LinkedIn",
+    description: "Josh Walker on LinkedIn",
+    icon: <path fill="currentColor" d="M5 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM3 8h4v14H3zm7 0h4v2c.8-1.3 2-2.3 4-2.3 3.5 0 4 2.4 4 5.4V22h-4v-7.6c0-1.8-.3-3-1.8-3-1.7 0-2.2 1.3-2.2 3V22h-4z" />,
+  },
+  {
+    href: justG,
+    label: new URL(justG).hostname,
+    icon: <path stroke="currentColor" d="M8 3h8v8H8zM3 13h8v8H3zm10 0h8v8h-8z" />,
+  },
+  {
+    href: claudeWar,
+    label: new URL(claudeWar).hostname,
+    icon: <path stroke="currentColor" d="M14 2H5v20h14V7Zm0 0v5h5M8 12h8m-8 4h8" />,
+  },
 ];
 
-function SupportLink({ href, label, description }: typeof links[number]) {
+function SupportLink({ href, label, description, icon, footer = false }: typeof links[number] & { footer?: boolean }) {
   return (
-    <a key={href} href={href} target="_blank" rel="noopener noreferrer"
+    <a href={href} target="_blank" rel="noopener noreferrer"
       aria-label={`${description ?? label} (opens in new tab)`}>
-      {label}
+      {footer ? <>
+        <svg className="credit-link-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
+          {icon}
+        </svg>
+        <span className="credit-link-label">{label}</span>
+      </> : label}
     </a>
   );
 }
@@ -185,8 +207,8 @@ export function SupportLinks({ grouped = false }: { grouped?: boolean }) {
   if (grouped) {
     return (
       <>
-        <span className="credit-link-group">{links.slice(0, 2).map((link) => <SupportLink key={link.href} {...link} />)}</span>
-        <span className="credit-link-group">{links.slice(2).map((link) => <SupportLink key={link.href} {...link} />)}</span>
+        <span className="credit-link-group">{links.slice(0, 2).map((link) => <SupportLink key={link.href} {...link} footer />)}</span>
+        <span className="credit-link-group">{links.slice(2).map((link) => <SupportLink key={link.href} {...link} footer />)}</span>
       </>
     );
   }
@@ -194,15 +216,18 @@ export function SupportLinks({ grouped = false }: { grouped?: boolean }) {
   return links.map((link) => <SupportLink key={link.href} {...link} />);
 }
 
-export function Credit({ openSettings }: { openSettings?: () => void }) {
+export function Credit({ openSettings, openSafety }: { openSettings: () => void; openSafety: () => void }) {
   return (
-    <footer className="credit">
-      <span>Made by <strong>Josh Walker</strong> AKA <strong>JUST G</strong></span>
-      <span className="credit-links"><SupportLinks grouped /></span>
-      {standalone && <span className="trust-links">
-        {openSettings && <button className="text-link" type="button" onClick={openSettings}>Settings</button>}
-        <Safety /><Build />
-      </span>}
+    <footer className="credit" aria-label="Vesta">
+      <span className="credit-byline">Made by <strong>Josh Walker</strong> AKA <strong>JUST G</strong></span>
+      <span className="credit-actions">
+        <span className="credit-links"><SupportLinks grouped /></span>
+        <span className="trust-links">
+          <button className="text-link" type="button" onClick={openSettings}>Settings</button>
+          <button className="text-link" type="button" onClick={openSafety}>Is this safe?</button>
+          <Build />
+        </span>
+      </span>
     </footer>
   );
 }

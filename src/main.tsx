@@ -13,7 +13,7 @@ if (desktop) {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {browser && window.top !== window.self
-      ? <main className="connect"><p>For your safety, open Venice Chat in its own tab to enter your key. <a href={site} target="_blank" rel="noopener noreferrer">Open Venice Chat directly</a></p></main>
+      ? <main className="connect"><p>For your safety, open Vesta in its own tab to enter your key. <a href={site} target="_blank" rel="noopener noreferrer">Open Vesta directly</a></p></main>
       : <App />}
   </StrictMode>
 );

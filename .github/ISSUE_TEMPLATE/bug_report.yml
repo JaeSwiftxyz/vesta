@@ -1,11 +1,11 @@
 name: Bug report
-description: Report a problem you can reproduce in Venice Chat.
+description: Report a problem you can reproduce in Vesta.
 body:
   - type: markdown
     attributes:
       value: |
         This issue will be public. Remove API keys, private chat text, balances, and personal details from your report and screenshots. Never attach your .env file.
-        [Report security problems privately](https://github.com/TheBlockchainGods/venice-chat/security/advisories/new).
+        [Report security problems privately](https://github.com/TheBlockchainGods/vesta/security/advisories/new).
   - type: input
     id: environment
     attributes:

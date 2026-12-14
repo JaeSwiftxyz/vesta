@@ -1,6 +1,6 @@
 export const support = {
-  stripeTipUrl: "",
-  veniceReferralUrl: "",
+  stripeTipUrl: "https://buy.stripe.com/3cIfZbf4pegd8KH54k4ZG03",
+  veniceReferralUrl: "https://venice.ai/chat?ref=LY8mU5",
   sites: {
     x: "https://x.com/TBG_JUST_G",
     linkedin: "https://linkedin.com/in/joshua-walker-2166103bb",

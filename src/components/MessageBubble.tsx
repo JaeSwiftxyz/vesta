@@ -88,16 +88,14 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
       ) : null}
 
       {isUser ? (
-        <div className="bubble-text plain">{standalone ? <PlainText text={message.content} /> : message.content}</div>
+        <div className="bubble-text plain"><PlainText text={message.content} /></div>
       ) : (
         <div className="bubble-text markdown">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
-              ...(standalone ? {
-                a: OutsideLink,
-                img: ({ alt }: { alt?: string }) => <span>{alt}</span>,
-              } : {}),
+              a: OutsideLink,
+              ...(standalone && { img: ({ alt }: { alt?: string }) => <span>{alt}</span> }),
               pre({ children }) {
                 const { text, className } = extractCode(children);
                 return <CodeBlock className={className}>{text}</CodeBlock>;

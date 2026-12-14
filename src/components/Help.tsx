@@ -24,11 +24,11 @@ export function Help() {
         }}
       >
         <div className="support-heading">
-          <h2 id="help-title">Venice Chat guide</h2>
+          <h2 id="help-title">Vesta guide</h2>
           <button className="icon-btn" type="button" popoverTarget="help"
             popoverTargetAction="hide" aria-label="Close help">×</button>
         </div>
-        <p className="help-intro">{standalone ? "Use Settings to save or forget your Venice API key." : "Local Venice chat. Your key stays on this PC."}</p>
+        <p className="help-intro">{standalone ? "Use Settings to save or forget your Venice API key." : "Local Vesta app. Your key stays on this PC."}</p>
         <div className="help-section">
           <h3>Pick a model</h3>
           <p>Compare input and output prices in the picker. Uncensored models are pinned first.</p>

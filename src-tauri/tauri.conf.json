@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Venice Chat",
+  "productName": "Vesta",
   "version": "1.0.0",
-  "identifier": "com.theblockchaingods.venicechat",
+  "identifier": "com.theblockchaingods.vesta",
   "build": {
     "beforeDevCommand": "npm run build:desktop",
     "beforeBuildCommand": "npm run build:desktop",
@@ -10,10 +10,10 @@
   },
   "app": {
     "windows": [
-      { "title": "Venice Chat", "width": 1200, "height": 820, "minWidth": 360, "minHeight": 580, "dragDropEnabled": false }
+      { "title": "Vesta", "width": 1200, "height": 820, "minWidth": 360, "minHeight": 580, "dragDropEnabled": false }
     ],
     "security": {
-      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'none'"
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'none'"
     }
   },
   "bundle": {

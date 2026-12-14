@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest a change to Venice Chat.
+description: Suggest a change to Vesta.
 body:
   - type: textarea
     id: problem

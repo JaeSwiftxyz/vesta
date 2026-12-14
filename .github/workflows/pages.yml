@@ -1,4 +1,4 @@
-name: Publish Venice Chat to Pages
+name: Publish Vesta to Pages
 on:
   workflow_dispatch:
 

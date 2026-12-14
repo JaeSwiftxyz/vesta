@@ -1,16 +1,18 @@
-# Venice Chat
+# Vesta
 
-Venice Chat is a free, open source chat app that uses your own Venice.ai credits.
+A private, open source app for Venice AI
+
+Vesta uses your own Venice.ai credits.
 
 ## 3 ways to use it
 
-1. **Download**. Get the Windows or Mac app from [GitHub Releases](https://github.com/TheBlockchainGods/venice-chat/releases/latest). No Node.js or terminal needed. See [Download and install](#download-and-install).
-2. **Browser**. Open [venice.theblockchaingods.com](https://venice.theblockchaingods.com). Paste your key into the connection form. Use Settings to change or forget it.
+1. **Download**. Get the Windows or Mac app from [GitHub Releases](https://github.com/TheBlockchainGods/vesta/releases/latest). No Node.js or terminal needed. See [Download and install](#download-and-install).
+2. **Browser**. Open [vesta.theblockchaingods.com](https://vesta.theblockchaingods.com). Follow Get started to create a key, or open Settings to save, change, or forget your key.
 3. **From the code**. Follow the [local quick start](#quick-start) to run the original version on your computer.
 
 The download and browser links will work after their first publication.
 
-![A conversation in Venice Chat with reply costs and a model picker](docs/screenshots/chat.png)
+![A conversation in Vesta with reply costs and a model picker](docs/screenshots/chat.png)
 
 | Compare answers | Set instructions | Support the project |
 | --- | --- | --- |
@@ -20,7 +22,7 @@ Screenshots use sample conversations, prices, and balances.
 
 ## Why
 
-Venice's free web plan has a daily prompt limit even if you bought credits. Those credits work through the Venice API, where you pay per token. Venice Chat lets you use them from a chat window on your own computer.
+Venice's free web plan has a daily prompt limit even if you bought credits. Those credits work through the Venice API, where you pay per token. Vesta lets you use them from a chat window on your own computer.
 
 ## Features
 
@@ -34,7 +36,7 @@ Venice's free web plan has a daily prompt limit even if you bought credits. Thos
 
 ### Support this project
 
-No pressure to tip. Even $1 helps, but a free [GitHub star](https://github.com/TheBlockchainGods/venice-chat), a [follow](https://github.com/TheBlockchainGods), or sharing Venice Chat with a friend helps just as much.
+No pressure to tip. Even $1 helps, but a free [GitHub star](https://github.com/TheBlockchainGods/vesta), a [follow](https://github.com/TheBlockchainGods), or sharing Vesta with a friend helps just as much.
 
 Tips are optional. Open **Support** in the app to copy an address or display a QR code. Check that the coin and network match before sending a tip.
 
@@ -44,15 +46,15 @@ Choose the Windows x64 installer or the Mac disk image for Apple Silicon (aarch6
 
 Check the file before opening it. Compare its SHA-256 checksum with the line for that file in `SHA256SUMS.txt` on the same release. You can use `Get-FileHash "filename.exe" -Algorithm SHA256` in Windows PowerShell or `shasum -a 256 "filename.dmg"` in Mac Terminal. Replace the sample filename with your download. If the values differ, stop and download it again.
 
-- **Windows**. The installer has no verified publisher signature. If you trust the official file and SmartScreen appears, select **More info**, then **Run anyway**. Follow the installer and open Venice Chat from Start.
-- **Mac**. Open the disk image and drag Venice Chat to Applications. Right-click the app and choose **Open**. If needed, use **System Settings > Privacy & Security > Open Anyway** after trying to launch it. The app uses an ad-hoc signature and has no Apple notarization.
-- **If Mac says the app is damaged**, download it again and check the checksum. Only if you trust the verified official download, reinstall it in Applications and run `xattr -dr com.apple.quarantine "/Applications/Venice Chat.app"` in Terminal. This removes the download warning for that app. Do not bypass a malware warning or a failed checksum.
+- **Windows**. The installer has no verified publisher signature. If you trust the official file and SmartScreen appears, select **More info**, then **Run anyway**. Follow the installer and open Vesta from Start.
+- **Mac**. Open the disk image and drag Vesta to Applications. Right-click the app and choose **Open**. If needed, use **System Settings > Privacy & Security > Open Anyway** after trying to launch it. The app uses an ad-hoc signature and has no Apple notarization.
+- **If Mac says the app is damaged**, download it again and check the checksum. Only if you trust the verified official download, reinstall it in Applications and run `xattr -dr com.apple.quarantine "/Applications/Vesta.app"` in Terminal. This removes the download warning for that app. Do not bypass a malware warning or a failed checksum.
 
 Open the app, paste your key and choose **Save key**.
 
 ## Security and privacy
 
-GitHub builds and publishes official copies from the same [open code](https://github.com/TheBlockchainGods/venice-chat) you can read. Nobody uploads the finished app by hand. The only official addresses are [venice.theblockchaingods.com](https://venice.theblockchaingods.com) and [GitHub Releases](https://github.com/TheBlockchainGods/venice-chat/releases). Copies elsewhere are not ours.
+GitHub builds and publishes official copies from the same [open code](https://github.com/TheBlockchainGods/vesta) you can read. Nobody uploads the finished app by hand. The only official addresses are [vesta.theblockchaingods.com](https://vesta.theblockchaingods.com) and [GitHub Releases](https://github.com/TheBlockchainGods/vesta/releases). Copies elsewhere are not ours.
 
 Your API key stays on your device and goes directly to Venice with requests. We never see it, store it or pay for it. Venice charges your account and receives the conversation, instructions and images you send. Use an Inference Only key with a spending limit from [Venice API settings](https://venice.ai/settings/api).
 
@@ -67,7 +69,7 @@ In the browser and desktop versions the page loads its own files. Only Venice re
 
 1. Click the version in the footer of an official build to see the exact GitHub code. Local previews have no published version.
 2. In the browser, press F12, open Network, then send a message. The only destination for requests should be `api.venice.ai`. Keep request details private because they include your key.
-3. Open [GitHub Actions](https://github.com/TheBlockchainGods/venice-chat/actions) to see the build and publication steps. For downloads, compare the checksum as described above.
+3. Open [GitHub Actions](https://github.com/TheBlockchainGods/vesta/actions) to see the build and publication steps. For downloads, compare the checksum as described above.
 
 ## Quick start
 
@@ -76,8 +78,8 @@ Install [Node.js](https://nodejs.org/) 20 or newer and [Git](https://git-scm.com
 ### Windows PowerShell
 
 ```powershell
-git clone https://github.com/TheBlockchainGods/venice-chat.git
-cd venice-chat
+git clone https://github.com/TheBlockchainGods/vesta.git
+cd vesta
 npm install
 Copy-Item .env.example .env
 ```
@@ -85,8 +87,8 @@ Copy-Item .env.example .env
 ### macOS and Linux
 
 ```sh
-git clone https://github.com/TheBlockchainGods/venice-chat.git
-cd venice-chat
+git clone https://github.com/TheBlockchainGods/vesta.git
+cd vesta
 npm install
 cp .env.example .env
 ```
@@ -97,7 +99,7 @@ cp .env.example .env
 2. Run `npm run dev` in the project folder. Keep the terminal open while you chat.
 3. Open [http://127.0.0.1:5173](http://127.0.0.1:5173) in your browser.
 
-After setup on Windows, you can double-click [start-venice-chat.bat](start-venice-chat.bat) to start the app and open the default page. The web page uses port 5173 and the helper uses port 8787 by default. If you change the web port in `.env`, open the new address manually.
+After setup on Windows, you can double-click [start-vesta.bat](start-vesta.bat) to start the app and open the default page. The web page uses port 5173 and the helper uses port 8787 by default. If you change the web port in `.env`, open the new address manually.
 
 ## Bring your own Venice key
 
@@ -119,9 +121,9 @@ Run `npm run build` to type-check the frontend and write production web files to
 
 1. **Verify theblockchaingods.com first.** In the GitHub account or organization that owns this repository, open Settings > Pages > Add a domain. Enter `theblockchaingods.com`. Add GitHub's exact TXT name and value at the DNS provider. Click Verify and wait for Verified. Keep the TXT record.
 2. Open repository Settings > Pages and choose **GitHub Actions** as the source.
-3. Save `venice.theblockchaingods.com` under Custom domain.
-4. At the DNS provider, add a **CNAME** with name `venice`, target `theblockchaingods.github.io`, TTL Auto or 3600 and DNS only. Leave the main site unchanged.
-5. After approval, run **Publish Venice Chat to Pages** from main. The site uses the root path. The build copies `pages/CNAME` to the site root.
+3. Save `vesta.theblockchaingods.com` under Custom domain.
+4. At the DNS provider, add a **CNAME** with name `vesta`, target `theblockchaingods.github.io`, TTL Auto or 3600 and DNS only. Leave the main site unchanged.
+5. After approval, run **Publish Vesta to Pages** from main. The site uses the root path. The build copies `pages/CNAME` to the site root.
 6. Wait for DNS and the certificate, enable **Enforce HTTPS**, then confirm HTTP redirects to HTTPS before entering a key.
 
 The desktop release workflow also runs manually from main. Enter the version in the Tauri configuration without a leading v. Review the three installers and checksums before publishing the draft.
@@ -156,7 +158,7 @@ Please [report vulnerabilities privately](SECURITY.md). Never post API keys or p
 
 ## Disclaimer
 
-Venice Chat is unofficial. It is not affiliated with or endorsed by Venice.ai.
+Vesta is an independent project and is not made by or affiliated with Venice.ai.
 
 ## Links
 

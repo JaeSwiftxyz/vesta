@@ -5,6 +5,8 @@ export function Composer({
   disabled,
   streaming,
   supportsVision,
+  text,
+  onText,
   onSend,
   onStop,
   tokenText,
@@ -17,7 +19,9 @@ export function Composer({
   disabled?: boolean;
   streaming: boolean;
   supportsVision: boolean;
-  onSend: (text: string, images: string[]) => void;
+  text: string;
+  onText: (value: string) => void;
+  onSend: (text: string, images: string[]) => boolean;
   onStop: () => void;
   tokenText?: string;
   tokenWarn?: boolean;
@@ -26,7 +30,6 @@ export function Composer({
   onTemperature: (value: number) => void;
   onMaxTokens: (value: number | null) => void;
 }) {
-  const [text, setText] = useState("");
   const [images, setImages] = useState<string[]>([]);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -60,9 +63,7 @@ export function Composer({
     const trimmed = text.trim();
     if (!trimmed && !images.length) return;
     if (disabled || streaming) return;
-    onSend(trimmed || "What do you see in this image?", images);
-    setText("");
-    setImages([]);
+    if (onSend(trimmed || "What do you see in this image?", images)) setImages([]);
   }
 
   return (
@@ -189,7 +190,7 @@ export function Composer({
           disabled={disabled}
           placeholder={streaming ? "Waiting for reply…" : "Message Venice…"}
           rows={1}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => onText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();

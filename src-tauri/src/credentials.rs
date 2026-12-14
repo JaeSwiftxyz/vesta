@@ -23,6 +23,7 @@ impl Default for Account {
 }
 
 fn entry() -> Result<Entry, ()> {
+    // Keep access to credentials remembered before the bundle identifier changed.
     Entry::new("com.theblockchaingods.venicechat", "venice").map_err(|_| ())
 }
 

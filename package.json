@@ -1,15 +1,15 @@
 {
-  "name": "venice-chat",
+  "name": "vesta",
   "private": true,
   "version": "1.0.0",
-  "description": "A local desktop browser chat app that uses your own Venice.ai API credits.",
+  "description": "A private, open source app for Venice AI",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/TheBlockchainGods/venice-chat.git"
+    "url": "git+https://github.com/TheBlockchainGods/vesta.git"
   },
-  "homepage": "https://github.com/TheBlockchainGods/venice-chat#readme",
+  "homepage": "https://github.com/TheBlockchainGods/vesta#readme",
   "bugs": {
-    "url": "https://github.com/TheBlockchainGods/venice-chat/issues"
+    "url": "https://github.com/TheBlockchainGods/vesta/issues"
   },
   "license": "MIT",
   "author": "Josh Walker AKA JUST G",

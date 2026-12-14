@@ -1,4 +1,5 @@
 import { formatUsd } from "../lib/pricing";
+import { InfoTip } from "./InfoTip";
 
 export function CostBadge({
   lastReplyUsd,
@@ -14,7 +15,11 @@ export function CostBadge({
   const last =
     lastReplyUsd == null ? (hasReply ? "Not recorded" : "None yet") : formatUsd(lastReplyUsd);
   return (
-    <div className="cost-badge" title="Exact cost from Venice token counts and this model's price per 1M tokens">
+    <div className="cost-badge">
+      <div className="stat-heading">
+        <span>Estimated cost</span>
+        <InfoTip label="Estimated cost" stat text="Estimates based on Venice's listed model prices. Last reply is your most recent answer, This chat is this conversation, All time is everything saved on this device. Your exact charges are on your Venice account." />
+      </div>
       <CostLine label="Last reply" value={last} />
       <CostLine label="This chat" value={formatUsd(chatUsd)} />
       <CostLine label="All time" value={formatUsd(allTimeUsd)} />

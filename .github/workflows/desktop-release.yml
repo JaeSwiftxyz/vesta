@@ -1,4 +1,4 @@
-name: Build desktop installers and draft a release
+name: Build Vesta desktop installers and draft a release
 on:
   workflow_dispatch:
     inputs:
@@ -6,6 +6,10 @@ on:
         description: Version without the leading v
         required: true
         type: string
+      build_only:
+        description: Build installer artifacts without creating a draft
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,10 +53,11 @@ jobs:
         run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
       - uses: actions/upload-artifact@v4
         with:
-          name: installer-${{ matrix.target }}
-          path: src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
+          name: Vesta-installer-${{ matrix.target }}
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/Vesta*.${{ matrix.extension }}
           if-no-files-found: error
   draft:
+    if: ${{ !inputs.build_only }}
     runs-on: ubuntu-latest
     needs: build
     permissions:
@@ -63,7 +68,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: installer-*
+          pattern: Vesta-installer-*
           path: installers
           merge-multiple: true
       - name: Verify all three installers and write checksums
@@ -71,6 +76,14 @@ jobs:
         run: |
           test "$(find . -name '*.exe' | wc -l)" -eq 1
           test "$(find . -name '*.dmg' | wc -l)" -eq 2
+          # GitHub replaces spaces with dots in release asset names.
+          for file in *.exe *.dmg; do
+            name="${file// /.}"
+            if [ "$file" != "$name" ]; then
+              test ! -e "$name"
+              mv -- "$file" "$name"
+            fi
+          done
           sha256sum *.exe *.dmg > SHA256SUMS.txt
       - name: Create draft from this commit
         env:
@@ -78,4 +91,4 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           gh release create "v$VERSION" installers/* --draft --target "$GITHUB_SHA" \
-            --title "Venice Chat $VERSION" --notes-file .github/release-notes.md
+            --title "Vesta $VERSION" --notes-file .github/release-notes.md

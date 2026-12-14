@@ -4,7 +4,7 @@ The latest release is the supported version.
 
 ## Report a vulnerability privately
 
-Sign in to GitHub and [report a vulnerability](https://github.com/TheBlockchainGods/venice-chat/security/advisories/new) through this repository's private vulnerability reporting form. You can also find **Report a vulnerability** under **Security**.
+Sign in to GitHub and [report a vulnerability](https://github.com/TheBlockchainGods/vesta/security/advisories/new) through this repository's private vulnerability reporting form. You can also find **Report a vulnerability** under **Security**.
 
 Describe the affected version, the impact, and the smallest set of steps that reproduces the problem. Use made-up messages and redact credentials, personal details, and local paths.
 

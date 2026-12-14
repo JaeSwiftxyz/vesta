@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 test("frame and policy", async ({ page }) => {
   await page.goto("/frame");
   const child = page.frameLocator("iframe");
-  await expect(child.getByText("Open Venice Chat directly")).toBeVisible();
+  await expect(child.getByText("Open Vesta directly")).toBeVisible();
   await expect(child.locator("input")).toHaveCount(0);
   await page.goto("/");
   const violation = await page.evaluate(() => new Promise<string>(resolve => {
@@ -12,6 +12,78 @@ test("frame and policy", async ({ page }) => {
   }));
   expect(violation).toBe("connect-src");
   await expect(page.locator("script:not([src])")).toHaveCount(0);
+});
+
+test("first run opens the complete app and sends the draft after Settings saves", async ({ page, context }) => {
+  const sent: unknown[] = [];
+  await context.route("https://api.venice.ai/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/models")) return route.fulfill({ json: { data: [{ id: "example-model" }] } });
+    if (path.endsWith("/rate_limits")) return route.fulfill({ json: { data: {} } });
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ contentType: "text/event-stream", body: 'data: {"choices":[{"delta":{"content":"Test reply"}}]}\n\ndata: [DONE]\n\n' });
+  });
+  await page.goto("/");
+  await expect(page).toHaveTitle("Vesta");
+  const onboarding = page.getByRole("region", { name: "Get started with Vesta" });
+  await expect(onboarding).toBeVisible();
+  await expect(onboarding.getByText("A private, open source app for Venice AI", { exact: true })).toBeVisible();
+  await expect(page.locator(".sidebar")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Model" }).locator("option:checked")).toHaveText("Connect your key to see this");
+  await expect(page.locator(".stat-status")).toHaveText("Connect your key to see this");
+
+  for (const [name, url] of [
+    ["Get your key", "https://venice.ai/settings/api"],
+    ["Create a free account with Josh's referral link.", "https://venice.ai/chat?ref=LY8mU5"],
+    ["Tip by card with Stripe", "https://buy.stripe.com/3cIfZbf4pegd8KH54k4ZG03"],
+  ]) {
+    if (name.startsWith("Tip")) await page.getByRole("button", { name: "Support" }).click();
+    await context.route(url, route => route.fulfill({ body: "External page" }));
+    const tab = context.waitForEvent("page");
+    await page.getByRole("link", { name, exact: true }).click();
+    const opened = await tab;
+    await expect(opened).toHaveURL(url);
+    await opened.close();
+    await expect(page.locator("dialog:modal")).toHaveCount(0);
+  }
+  await page.keyboard.press("Escape");
+
+  const balanceTip = page.getByRole("button", { name: "About Venice balance" });
+  const costTip = page.getByRole("button", { name: "About Estimated cost" });
+  await balanceTip.hover();
+  await expect(page.getByRole("tooltip")).toHaveText(/as reported by Venice/);
+  await balanceTip.click();
+  await costTip.click();
+  await expect(page.getByRole("tooltip")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await page.keyboard.press("Shift+Tab");
+  await expect(balanceTip).toBeFocused();
+  await expect(page.getByRole("tooltip")).toBeVisible();
+
+  await page.getByRole("button", { name: "Open Settings" }).click();
+  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Is this safe?" }).click();
+  const safety = page.getByRole("dialog", { name: "Is this safe?", exact: true });
+  await expect(safety).toContainText("Vesta is an independent project and is not made by or affiliated with Venice.ai.");
+  await safety.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(safety).toBeHidden();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  const composer = page.locator(".composer textarea");
+  await composer.fill("Keep this draft");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(composer).toHaveValue("Keep this draft");
+  expect(sent).toEqual([]);
+  await page.locator(".topbar").getByRole("button", { name: "Settings" }).click();
+  await dialog.locator("input[type=password]").fill("dummy-test-only");
+  await dialog.getByRole("button", { name: "Save key" }).click();
+  await expect(page.getByText("Test reply")).toBeVisible();
+  await expect(composer).toHaveValue("");
+  await expect(page.locator(".settings-highlight, .get-started")).toHaveCount(0);
+  await expect(page.locator(".stat-status")).toHaveText("Not available");
+  expect(sent).toMatchObject([{ model: "example-model", messages: [{ role: "user", content: "Keep this draft" }] }]);
 });
 
 test("browser controls, storage and safe links with dummy data", async ({ page, context }) => {
@@ -39,17 +111,45 @@ test("browser controls, storage and safe links with dummy data", async ({ page, 
   await page.goto("/");
   const click = (name: string) => page.getByRole("button", { name, exact: true }).first().click();
   const input = page.locator("input[type=password]").first();
-  await expect(input).toBeVisible();
+  const footer = page.locator(".credit");
+  await expect(page.getByRole("heading", { name: "Get started" })).toBeVisible();
+  await expect(footer.getByText("Local preview", { exact: true })).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
-  for (const [width, height] of [[360,800],[768,1024],[1440,900]]) {
+  for (const [width, height] of [[360,800],[390,844],[768,1024],[1440,900]]) {
     await page.setViewportSize({ width, height });
-    await expect(page.getByText("Save key")).toBeInViewport();
+    await expect(page.getByRole("heading", { name: "Get started" })).toBeInViewport();
     expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
+    if (width <= 390) {
+      await expect(footer.locator(".credit-byline")).toHaveText("Made by Josh Walker AKA JUST G");
+      for (const [name, href] of [
+        ["Josh Walker on X", "https://x.com/TBG_JUST_G"],
+        ["Josh Walker on LinkedIn", "https://linkedin.com/in/joshua-walker-2166103bb"],
+        ["theblockchaingods.com", "https://theblockchaingods.com"],
+        ["claudewar.info", "https://claudewar.info"],
+      ]) {
+        const link = footer.getByRole("link", { name: `${name} (opens in new tab)`, exact: true });
+        await expect(link).toHaveAttribute("href", href);
+        await expect(link.locator("svg")).toBeVisible();
+      }
+      const positions = await footer.locator("a, button").evaluateAll((items) => items.map((item) => {
+        const { left, right, top, height } = item.getBoundingClientRect();
+        return { left, right, center: top + height / 2 };
+      }));
+      for (const item of positions) {
+        expect(item.left).toBeGreaterThanOrEqual(0);
+        expect(item.right).toBeLessThanOrEqual(width);
+        expect(Math.abs(item.center - positions[0].center)).toBeLessThan(1);
+      }
+    } else {
+      await expect(footer.locator(".credit-link-label").first()).toBeVisible();
+      await expect(footer.locator(".credit-link-icon").first()).toBeHidden();
+    }
     await page.screenshot({ path: "test-results/browser-" + width + ".png" });
   }
   await click("Is this safe?");
   await expect(page.locator("dialog:modal")).toContainText("GitHub Actions");
   await page.keyboard.press("Escape");
+  await click("Open Settings");
   await input.fill("dummy-test-only");
   await click("Save key");
   await expect(page.getByText("Settings", {exact:true}).last()).toBeVisible();
@@ -91,7 +191,7 @@ test("browser controls, storage and safe links with dummy data", async ({ page, 
   await page.keyboard.press("Escape");
   for (const blocked of ["Blocked","Script","Custom","Data"]) {
     await click(blocked);
-    await expect(page.locator("dialog:modal")).toContainText("This type of link can't be opened from Venice Chat.");
+    await expect(page.locator("dialog:modal")).toContainText("This type of link can't be opened from Vesta.");
     await click("Cancel");
   }
   await click("http://example.org/hi");
@@ -109,12 +209,13 @@ test("browser controls, storage and safe links with dummy data", async ({ page, 
   await click("Settings");
   await click("Forget key");
   await expect.poll(stores).toEqual([0,0]);
+  await click("Settings");
   await input.fill("dummy-test-only");
   await page.locator(".remember input").check();
   await click("Save key");
   await click("Settings");
   await click("Forget key");
-  await expect(input).toBeVisible();
+  await expect(page.locator("dialog:modal")).toHaveCount(0);
   expect(await stores()).toEqual([0,0]);
   expect(errors).toEqual([]);
   expect(leaks).toBe(0);

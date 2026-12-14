@@ -1,0 +1,13 @@
+{
+  "id": "/",
+  "name": "Vesta",
+  "short_name": "Vesta",
+  "description": "A private, open source app for Venice AI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#10161e",
+  "theme_color": "#10161e",
+  "icons": [
+    { "src": "/vesta.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

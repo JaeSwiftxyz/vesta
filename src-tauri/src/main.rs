@@ -12,5 +12,5 @@ fn main() {
             venice::models, venice::balance, venice::chat, venice::stop
         ])
         .run(tauri::generate_context!())
-        .expect("Could not launch Venice Chat");
+        .expect("Could not launch Vesta");
 }

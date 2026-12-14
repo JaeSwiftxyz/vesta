@@ -1,4 +1,4 @@
-import { browser, desktop } from "../config/mode";
+import { browser, desktop, tagline } from "../config/mode";
 import { useState } from "react";
 import type { ChatSession } from "../types";
 
@@ -43,8 +43,11 @@ export function Sidebar({
           <div className="brand">
             <span className="brand-mark" aria-hidden />
             <div>
-              <div className="brand-name">Venice Chat</div>
-              <div className="brand-sub">{browser ? "Browser" : desktop ? "Desktop" : "Private · local"}</div>
+              <div className="brand-title">
+                <div className="brand-name">Vesta</div>
+                <div className="brand-sub">{browser ? "Browser" : desktop ? "Desktop" : "Private · local"}</div>
+              </div>
+              <div className="brand-tagline">{tagline}</div>
             </div>
           </div>
           <button type="button" className="btn btn-primary" onClick={onNew}>

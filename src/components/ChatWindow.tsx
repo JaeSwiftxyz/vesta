@@ -1,16 +1,18 @@
-import { standalone } from "../config/mode";
-import { useEffect, useRef } from "react";
+import { standalone, tagline } from "../config/mode";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { ChatMessage, VeniceModel } from "../types";
 import { MessageBubble } from "./MessageBubble";
 import { RetryRow } from "./RetryRow";
 
 export function ChatWindow({
   messages,
+  empty,
   streaming,
   models,
   onRetry,
 }: {
   messages: ChatMessage[];
+  empty?: ReactNode;
   streaming: boolean;
   models: VeniceModel[];
   onRetry: (modelId: string) => void;
@@ -23,9 +25,10 @@ export function ChatWindow({
   }, [messages, streaming]);
 
   if (!messages.length) {
-    return (
+    return empty ?? (
       <div className="empty-state">
-        <h1>Venice Chat</h1>
+        <h1>Vesta</h1>
+        <p>{tagline}</p>
         <p>{standalone ? "Your chats stay on this device. Messages go directly to Venice." : "Private chat on this PC. Your key stays in the helper server, not the browser."}</p>
       </div>
     );

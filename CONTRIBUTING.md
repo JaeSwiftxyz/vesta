@@ -1,6 +1,6 @@
-# Contributing to Venice Chat
+# Contributing to Vesta
 
-Open a [GitHub issue](https://github.com/TheBlockchainGods/venice-chat/issues/new/choose) first so we can agree on the problem and approach. For vulnerabilities, use the [private security reporting process](SECURITY.md).
+Open a [GitHub issue](https://github.com/TheBlockchainGods/vesta/issues/new/choose) first so we can agree on the problem and approach. For vulnerabilities, use the [private security reporting process](SECURITY.md).
 
 1. Follow the [quick start](README.md#quick-start) and create a branch for your change.
 2. Keep the change small and focused on one issue. Follow the [code of conduct](CODE_OF_CONDUCT.md).

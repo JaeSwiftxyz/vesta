@@ -40,12 +40,12 @@ export function OutsideLink({ href, children }: { href?: string; children?: Reac
       if (trusted.has(address)) open(address);
       else dialog.current?.showModal();
     }}>{children}</button>
-    {createPortal(<dialog className="trust" ref={dialog} aria-label="You're leaving Venice Chat">
+    {createPortal(<dialog className="trust" ref={dialog} aria-label="You're leaving Vesta">
       {address ? <>
-        <h2>You're leaving Venice Chat</h2>
-        <p>This link goes to an outside website. Venice Chat does not check or control it, so please only open links you trust. You are responsible for where you go from here.</p>
+        <h2>You're leaving Vesta</h2>
+        <p>This link goes to an outside website. Vesta does not check or control it, so please only open links you trust. You are responsible for where you go from here.</p>
         <p className="address" dir="ltr">{address}</p>
-      </> : <p>This type of link can't be opened from Venice Chat.</p>}
+      </> : <p>This type of link can't be opened from Vesta.</p>}
       <div className="key-actions">
         <button type="button" className="btn btn-primary" onClick={() => dialog.current?.close()}>Cancel</button>
         {address && <button type="button" className="btn btn-ghost" onClick={() => {
