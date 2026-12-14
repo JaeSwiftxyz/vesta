@@ -1,32 +1,20 @@
+import { useRef } from "react";
 import { standalone } from "../config/mode";
 import { SupportLinks } from "./Support";
+import { openPopup, Popup } from "./Popup";
 
 export function Help() {
+  const panel = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <button className="btn btn-ghost help-trigger" type="button" popoverTarget="help"
+      <button className="btn btn-ghost help-trigger" type="button"
+        onClick={(event) => openPopup(panel.current, event.currentTarget)}
         aria-label="Help" aria-haspopup="dialog" aria-controls="help">
         ?
       </button>
-      <section id="help" className="support-panel help-panel" role="dialog" popover="auto"
-        aria-labelledby="help-title"
-        onToggle={(event) => {
-          if (event.newState === "open") {
-            event.currentTarget.scrollTop = 0;
-            event.currentTarget.querySelector("button")?.focus({ preventScroll: true });
-          }
-        }}
-        onBlur={(event) => {
-          const next = event.relatedTarget;
-          if (next && !event.currentTarget.contains(next) && !next.matches(".help-trigger")) {
-            event.currentTarget.hidePopover();
-          }
-        }}
-      >
+      <Popup id="help" panel={panel} className="support-panel help-panel" label="Vesta guide">
         <div className="support-heading">
-          <h2 id="help-title">Vesta guide</h2>
-          <button className="icon-btn" type="button" popoverTarget="help"
-            popoverTargetAction="hide" aria-label="Close help">×</button>
+          <h2>Vesta guide</h2>
         </div>
         <p className="help-intro">{standalone ? "Use Settings to save or forget your Venice API key." : "Local Vesta app. Your key stays on this PC."}</p>
         <div className="help-section">
@@ -50,7 +38,7 @@ export function Help() {
             <SupportLinks />
           </div>
         </div>
-      </section>
+      </Popup>
     </>
   );
 }

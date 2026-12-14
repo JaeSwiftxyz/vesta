@@ -21,7 +21,7 @@ export function Composer({
   supportsVision: boolean;
   text: string;
   onText: (value: string) => void;
-  onSend: (text: string, images: string[]) => boolean;
+  onSend: (text: string, images: string[], opener: HTMLElement) => boolean;
   onStop: () => void;
   tokenText?: string;
   tokenWarn?: boolean;
@@ -59,11 +59,11 @@ export function Composer({
     });
   }
 
-  function submit() {
+  function submit(opener: HTMLElement) {
     const trimmed = text.trim();
     if (!trimmed && !images.length) return;
     if (disabled || streaming) return;
-    if (onSend(trimmed || "What do you see in this image?", images)) setImages([]);
+    if (onSend(trimmed || "What do you see in this image?", images, opener)) setImages([]);
   }
 
   return (
@@ -194,7 +194,7 @@ export function Composer({
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
-              submit();
+              submit(e.currentTarget);
             }
           }}
         />
@@ -208,7 +208,7 @@ export function Composer({
             type="button"
             className="btn btn-primary"
             disabled={disabled || (!text.trim() && !images.length)}
-            onClick={submit}
+            onClick={(event) => submit(event.currentTarget)}
           >
             Send
           </button>

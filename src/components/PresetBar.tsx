@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { PromptPreset } from "../types";
 import { SystemPrompt } from "./SystemPrompt";
+import { openPopup, Popup } from "./Popup";
 
 export function PresetBar({
   trigger, presets, selected, edited, prompt, disabled, onChange, onSave, onDelete, onClose,
@@ -17,41 +18,25 @@ export function PresetBar({
   onClose: () => void;
 }) {
   const [name, setName] = useState("");
-  const panel = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLDialogElement>(null);
   const confirm = useRef<HTMLDialogElement>(null);
   const enabled = Boolean(prompt.trim());
 
-  useEffect(() => {
-    function outside(event: MouseEvent) {
-      const target = event.target as Node;
-      if (!panel.current?.contains(target) && !trigger.current?.contains(target)) onClose();
-    }
-    function escape(event: KeyboardEvent) {
-      if (event.key === "Escape" && !confirm.current?.open && !event.isComposing) {
-        event.preventDefault();
-        onClose();
-      }
-    }
-    document.addEventListener("click", outside, true);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("click", outside, true);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [trigger, onClose]);
+  useLayoutEffect(() => {
+    openPopup(panel.current, trigger.current ?? undefined);
+  }, [trigger]);
 
   return (
-    <section id="instructions" className="system-wrap" ref={panel} aria-labelledby="instruction-title">
+    <Popup id="instructions" className="instructions-popup" panel={panel} label="Instructions for this chat" onClose={onClose}>
       <header className="instruction-heading">
         <div>
           <h2 id="instruction-title">Instructions for this chat</h2>
           <p>The model follows these for every message in this chat.</p>
         </div>
-        <button type="button" className="icon-btn" aria-label="Close instructions" onClick={onClose}>×</button>
       </header>
       <div className="preset-row">
         <div className="preset-selection">
-          <select className="model-select" aria-label="Preset" autoFocus
+          <select className="model-select" aria-label="Preset" data-popup-focus
             disabled={disabled || !presets.length} value={selected?.id ?? ""}
             onChange={(event) => {
               const next = presets.find((item) => item.id === event.target.value);
@@ -70,7 +55,7 @@ export function PresetBar({
           )}
           {selected && (
             <button type="button" className="btn delete-preset" disabled={disabled}
-              onClick={() => confirm.current?.showModal()}>Delete preset</button>
+              onClick={(event) => openPopup(confirm.current, event.currentTarget)}>Delete preset</button>
           )}
         </div>
         <div className="preset-save">
@@ -95,17 +80,17 @@ export function PresetBar({
       </div>
       <SystemPrompt value={prompt} disabled={disabled}
         onChange={(text) => onChange(text, text.trim() ? selected?.id ?? null : null)} />
-      <button className="btn btn-primary" type="button" onClick={onClose}>Done</button>
-      <dialog ref={confirm} className="preset-confirm" aria-labelledby="delete-question">
+      <button className="btn btn-primary instruction-done" type="button" onClick={() => panel.current?.close()}>Done</button>
+      <Popup panel={confirm} className="preset-confirm" label={`Delete preset ${selected?.name}?`}>
         <h3 id="delete-question">Delete preset {selected?.name}?</h3>
         <form method="dialog">
-          <button className="btn btn-ghost">Cancel</button>
+          <button className="btn btn-ghost" data-popup-focus>Cancel</button>
           <button className="btn btn-danger" onClick={() => {
             if (selected) onDelete(selected.id);
             onChange(prompt, null);
           }}>Delete</button>
         </form>
-      </dialog>
-    </section>
+      </Popup>
+    </Popup>
   );
 }

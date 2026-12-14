@@ -11,6 +11,7 @@ import { Help } from "./components/Help";
 import { InfoTip } from "./components/InfoTip";
 import { ModelSelect } from "./components/ModelSelect";
 import { PresetBar } from "./components/PresetBar";
+import { openPopup, Popup } from "./components/Popup";
 import { Sidebar } from "./components/Sidebar";
 import { Credit, Support } from "./components/Support";
 import { useBalance, usePresets, useSpend } from "./hooks/useAccount";
@@ -32,10 +33,11 @@ export default function App() {
   const [credentialError, setCredentialError] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const settings = useRef<HTMLDialogElement>(null);
+  const settingsGear = useRef<SVGSVGElement>(null);
   const safety = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState("");
   const pendingDraft = useRef<{ chatId: string; confirmed: boolean } | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sidebar = useRef<HTMLDialogElement>(null);
   const [showSystem, setShowSystem] = useState(false);
   const instructionsButton = useRef<HTMLButtonElement>(null);
   const [balanceTick, setBalanceTick] = useState(0);
@@ -62,13 +64,19 @@ export default function App() {
 
   const needsKey = standalone && hasKey === false;
 
-  function openSettings() {
+  function openSettings(opener?: HTMLElement) {
     setCredentialError(false);
-    settings.current?.showModal();
+    openPopup(settings.current, opener);
+  }
+  const onSettingsClick: React.MouseEventHandler<HTMLButtonElement> = (event) => openSettings(event.currentTarget);
+
+  function openSafety(event: React.MouseEvent<HTMLButtonElement>) {
+    openPopup(safety.current, event.currentTarget);
   }
 
-  function openSafety() {
-    safety.current?.showModal();
+  function discardSettings() {
+    settings.current?.querySelector("form")?.reset();
+    settings.current?.close();
   }
 
   function resetAccount() {
@@ -91,11 +99,30 @@ export default function App() {
       return true;
     } catch {
       if (pendingDraft.current) pendingDraft.current.confirmed = false;
-      setCredentialError(true);
       resetAccount();
+      setCredentialError(true);
       return false;
     }
   }
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const style = document.documentElement.style;
+    const resize = () => {
+      style.setProperty("--popup-view-height", `${viewport.height}px`);
+      style.setProperty("--popup-view-top", `${viewport.offsetTop}px`);
+    };
+    resize();
+    viewport.addEventListener("resize", resize);
+    viewport.addEventListener("scroll", resize);
+    return () => {
+      viewport.removeEventListener("resize", resize);
+      viewport.removeEventListener("scroll", resize);
+      style.removeProperty("--popup-view-height");
+      style.removeProperty("--popup-view-top");
+    };
+  }, []);
 
   useEffect(() => {
     if (!standalone) return;
@@ -176,11 +203,11 @@ export default function App() {
     setBalanceTick((n) => n + 1);
   }
 
-  function sendMessage(text: string, images: string[]) {
+  function sendMessage(text: string, images: string[], opener?: HTMLElement) {
     if (!activeChat) return false;
     if (standalone && !hasKey) {
       pendingDraft.current = { chatId: activeChat.id, confirmed: false };
-      openSettings();
+      openSettings(opener);
       return false;
     }
     const model = selectedModel ?? (standalone ? models.find((item) => item.id === defaultModel) : null);
@@ -219,8 +246,7 @@ export default function App() {
       <Sidebar
         chats={chats}
         activeId={activeId}
-        open={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
+        drawer={sidebar}
         onSelect={setActiveId}
         onNew={() => createChat(selectedModel?.id || defaultModel)}
         onRename={renameChat}
@@ -232,8 +258,9 @@ export default function App() {
           <button
             type="button"
             className="btn btn-ghost menu-btn"
-            onClick={() => setSidebarOpen(true)}
+            onClick={(event) => openPopup(sidebar.current, event.currentTarget)}
             aria-label="Open chats"
+            aria-haspopup="dialog"
           >
             Chats
           </button>
@@ -254,7 +281,7 @@ export default function App() {
                   className={`btn btn-ghost ${showSystem ? "active" : ""}`}
                   aria-label={instructionsOn ? `Instructions: ${presetLabel}` : "Instructions"}
                   aria-expanded={showSystem}
-                  aria-controls="instructions"
+                  aria-controls="instructions" aria-haspopup="dialog"
                   onClick={() => showSystem ? closeInstructions() : setShowSystem(true)}
                 >
                   {instructionsOn ? (
@@ -290,8 +317,8 @@ export default function App() {
           <div className="header-actions">
             {standalone && <>
               <button className={`btn btn-ghost header-action${needsKey ? " settings-highlight" : ""}`}
-                type="button" aria-label="Settings" aria-haspopup="dialog" onClick={openSettings}>
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+                type="button" aria-label="Settings" aria-haspopup="dialog" onClick={onSettingsClick}>
+                <svg ref={settingsGear} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
                   <path d="M10 3h4l.7 2.5 2 .9 2.3-1.2 2 3.5-1.8 1.8v2.9l1.8 1.8-2 3.5-2.3-1.2-2 .9L14 21h-4l-.7-2.6-2-.9L5 18.7l-2-3.5 1.8-1.8v-2.9L3 8.7l2-3.5 2.3 1.2 2-.9L10 3Z" />
                   <circle cx="12" cy="12" r="3" />
                 </svg>
@@ -310,10 +337,10 @@ export default function App() {
           </div>
         </header>
 
-        <dialog onClose={(event) => event.currentTarget.querySelector("form")?.reset()} ref={settings} className="trust" aria-label="Settings">
-          <Settings key={generation} connected={!!hasKey} remembered={remembered} failed={credentialError}
-            save={save} close={() => settings.current?.close()} openSafety={openSafety} />
-        </dialog>
+        <Popup panel={settings} className="trust settings-popup" label="Settings" onDismiss={discardSettings}>
+          <Settings connected={!!hasKey} remembered={remembered} failed={credentialError}
+            save={save} close={() => settings.current?.close()} cancel={discardSettings} openSafety={openSafety} />
+        </Popup>
         <Safety panel={safety} />
         {unsaved && <div className="banner" role="alert">Some changes could not be saved. Save important chats before closing and check your storage space.</div>}
         {(bootError || error) && (
@@ -345,7 +372,7 @@ export default function App() {
           )}
           <ChatWindow
             messages={activeChat?.messages || []}
-            empty={needsKey ? <GetStarted openSettings={openSettings} openSafety={openSafety} /> : undefined}
+            empty={needsKey ? <GetStarted gear={settingsGear} openSettings={onSettingsClick} openSafety={openSafety} /> : undefined}
             streaming={streaming}
             models={hasKey && ready ? models : []}
             onRetry={(modelId) => {
@@ -389,7 +416,7 @@ export default function App() {
           onStop={stop}
           onSend={sendMessage}
         />
-        <Credit openSettings={openSettings} openSafety={openSafety} />
+        <Credit openSettings={onSettingsClick} openSafety={openSafety} />
       </main>
     </div>
   );

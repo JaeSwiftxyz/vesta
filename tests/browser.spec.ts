@@ -44,7 +44,7 @@ test("first run opens the complete app and sends the draft after Settings saves"
     const opened = await tab;
     await expect(opened).toHaveURL(url);
     await opened.close();
-    await expect(page.locator("dialog:modal")).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "You're leaving Vesta" })).toHaveCount(0);
   }
   await page.keyboard.press("Escape");
 
@@ -67,7 +67,7 @@ test("first run opens the complete app and sends the draft after Settings saves"
   await dialog.getByRole("button", { name: "Is this safe?" }).click();
   const safety = page.getByRole("dialog", { name: "Is this safe?", exact: true });
   await expect(safety).toContainText("Vesta is an independent project and is not made by or affiliated with Venice.ai.");
-  await safety.getByRole("button", { name: "Close", exact: true }).click();
+  await safety.getByRole("button", { name: "Close", exact: true }).last().click();
   await expect(safety).toBeHidden();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   const composer = page.locator(".composer textarea");
@@ -170,7 +170,7 @@ test("browser controls, storage and safe links with dummy data", async ({ page, 
   await page.locator("#instructions textarea").fill("Be brief.");
   await page.getByLabel("Name this preset").fill("Short");
   await click("Save as preset");
-  await click("Close instructions");
+  await page.getByRole("dialog", { name: "Instructions for this chat" }).getByRole("button", { name: "Close", exact: true }).click();
   await click("Advanced");
   await page.getByLabel("Temperature", { exact: true }).fill("0");
   await page.getByLabel("Max tokens", { exact: true }).fill("100");

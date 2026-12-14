@@ -1,12 +1,20 @@
 import { browser, desktop, tagline } from "../config/mode";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import type { ChatSession } from "../types";
+import { openPopup, Popup } from "./Popup";
+
+const drawerQuery = "(max-width: 900px)";
+function watchDrawer(update: () => void) {
+  const media = matchMedia(drawerQuery);
+  media.addEventListener("change", update);
+  return () => media.removeEventListener("change", update);
+}
+const usesDrawer = () => matchMedia(drawerQuery).matches;
 
 export function Sidebar({
   chats,
   activeId,
-  open,
-  onClose,
+  drawer,
   onSelect,
   onNew,
   onRename,
@@ -14,14 +22,23 @@ export function Sidebar({
 }: {
   chats: ChatSession[];
   activeId: string | null;
-  open: boolean;
-  onClose: () => void;
+  drawer: RefObject<HTMLDialogElement | null>;
   onSelect: (id: string) => void;
   onNew: () => void;
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [action, setAction] = useState<{ kind: "rename" | "delete"; chat: ChatSession }>();
+  const actionPanel = useRef<HTMLDialogElement>(null);
+  const actionTrigger = useRef<HTMLButtonElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+  const mobile = useSyncExternalStore(watchDrawer, usesDrawer);
+  useLayoutEffect(() => {
+    if (!action) return;
+    if (action.kind === "rename") nameField.current!.value = action.chat.title;
+    openPopup(actionPanel.current, actionTrigger.current ?? undefined);
+  }, [action]);
   const needle = query.trim().toLowerCase();
   const visible = needle
     ? chats.filter((chat) => {
@@ -31,14 +48,8 @@ export function Sidebar({
       })
     : chats;
 
-  return (
+  const contents = (
     <>
-      <div
-        className={`sidebar-backdrop ${open ? "show" : ""}`}
-        onClick={onClose}
-        aria-hidden={!open}
-      />
-      <aside className={`sidebar ${open ? "open" : ""}`}>
         <div className="sidebar-top">
           <div className="brand">
             <span className="brand-mark" aria-hidden />
@@ -76,7 +87,7 @@ export function Sidebar({
                 className="chat-item-main"
                 onClick={() => {
                   onSelect(chat.id);
-                  onClose();
+                  drawer.current?.close();
                 }}
               >
                 <span className="chat-title">{chat.title}</span>
@@ -95,9 +106,9 @@ export function Sidebar({
                   className="icon-btn"
                   title="Rename"
                   aria-label="Rename chat"
-                  onClick={() => {
-                    const next = window.prompt("Rename chat", chat.title);
-                    if (next != null) onRename(chat.id, next);
+                  onClick={(event) => {
+                    actionTrigger.current = event.currentTarget;
+                    setAction({ kind: "rename", chat });
                   }}
                 >
                   ✎
@@ -107,8 +118,9 @@ export function Sidebar({
                   className="icon-btn danger"
                   title="Delete"
                   aria-label="Delete chat"
-                  onClick={() => {
-                    if (window.confirm(`Delete “${chat.title}”?`)) onDelete(chat.id);
+                  onClick={(event) => {
+                    actionTrigger.current = event.currentTarget;
+                    setAction({ kind: "delete", chat });
                   }}
                 >
                   ⌫
@@ -117,7 +129,33 @@ export function Sidebar({
             </div>
           ))}
         </div>
-      </aside>
     </>
   );
+
+  const rename = action?.kind === "rename";
+  const title = rename ? "Rename chat" : `Delete “${action?.chat.title}”?`;
+  return <>
+    {mobile
+      ? <Popup panel={drawer} className="chat-drawer" label="Chats">{contents}</Popup>
+      : <aside className="sidebar">{contents}</aside>}
+    <Popup panel={actionPanel} className="trust chat-action-popup" label={title}>
+      <h2>{title}</h2>
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        actionPanel.current?.close();
+        if (!action) return;
+        if (rename) onRename(action.chat.id, nameField.current!.value);
+        else onDelete(action.chat.id);
+      }}>
+        <label hidden={!rename}>Chat name
+          <input className="text-input" ref={nameField} data-popup-focus={rename || undefined} />
+        </label>
+        <div className="key-actions">
+          <button className="btn btn-ghost" type="button" data-popup-focus={!rename || undefined}
+            onClick={() => actionPanel.current?.close()}>Cancel</button>
+          <button className={rename ? "btn btn-primary" : "btn btn-danger"}>{rename ? "Rename" : "Delete"}</button>
+        </div>
+      </form>
+    </Popup>
+  </>;
 }

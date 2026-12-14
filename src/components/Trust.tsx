@@ -1,6 +1,7 @@
-import { useRef, useState, type ReactNode, type Ref } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEventHandler, type ReactNode, type RefObject } from "react";
 import { author, browser, repo, site, standalone, tagline } from "../config/mode";
 import { support } from "../config/support";
+import { Popup } from "./Popup";
 
 const apiSettings = "https://venice.ai/settings/api";
 
@@ -18,9 +19,48 @@ export function Build() {
     : standalone ? null : <span>Local preview</span>;
 }
 
-export function GetStarted({ openSettings, openSafety }: { openSettings: () => void; openSafety: () => void }) {
+export function GetStarted({ gear, openSettings, openSafety }: {
+  gear: RefObject<SVGSVGElement | null>;
+  openSettings: MouseEventHandler<HTMLButtonElement>;
+  openSafety: MouseEventHandler<HTMLButtonElement>;
+}) {
+  const card = useRef<HTMLElement>(null);
+  const pointer = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => {
+    const panel = card.current;
+    const arrow = pointer.current;
+    const target = gear.current;
+    if (!panel || !arrow || !target) return;
+    const layout = panel.parentElement!;
+    const header = target.closest("header")!;
+    function align() {
+      if (!panel || !arrow || !target) return;
+      const from = panel.getBoundingClientRect();
+      const to = target.getBoundingClientRect();
+      const x = to.left + to.width / 2 - from.left;
+      const y = to.top + to.height / 2 - from.top;
+      const start = Math.max(30, Math.min(x, from.width - 30));
+      arrow.style.left = `${start}px`;
+      arrow.style.rotate = `${Math.atan2(y, x - start)}rad`;
+    }
+    const observer = new ResizeObserver(align);
+    for (const element of [panel, layout, header, target]) observer.observe(element);
+    window.addEventListener("resize", align);
+    layout.addEventListener("scroll", align);
+    align();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", align);
+      layout.removeEventListener("scroll", align);
+    };
+  }, [gear]);
+
   return <div className="getting-started">
-    <section className="get-started" aria-labelledby="get-started-title">
+    <section ref={card} className="get-started" aria-labelledby="get-started-title">
+      <svg ref={pointer} className="settings-pointer" aria-hidden="true" viewBox="0 0 40 16" fill="none"
+        stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M1 8h36m-7-6 7 6-7 6" />
+      </svg>
       <h1 id="get-started-title">Get started with Vesta</h1>
       <p className="start-tagline">{tagline}</p>
       <div className="start-actions">
@@ -45,8 +85,8 @@ export function GetStarted({ openSettings, openSafety }: { openSettings: () => v
   </div>;
 }
 
-export function Safety({ panel }: { panel: Ref<HTMLDialogElement> }) {
-  return <dialog ref={panel} className="trust" aria-label="Is this safe?">
+export function Safety({ panel }: { panel: RefObject<HTMLDialogElement | null> }) {
+  return <Popup panel={panel} className="trust" label="Is this safe?">
       <h2>Is this safe?</h2>
       <p>Vesta is an independent project and is not made by or affiliated with Venice.ai.</p>
       <p>GitHub builds and publishes the official app from the same open code you can read at <Link href={repo}>github.com/TheBlockchainGods/vesta</Link>. Nobody uploads the app by hand.</p>
@@ -72,26 +112,30 @@ export function Safety({ panel }: { panel: Ref<HTMLDialogElement> }) {
       <p>Only <Link href={site}>vesta.theblockchaingods.com</Link> and <Link href={repo + "/releases"}>GitHub Releases</Link> are official. Copies elsewhere are not ours.</p>
       <SupportNote />
       <form method="dialog"><button className="btn btn-primary">Close</button></form>
-    </dialog>;
+    </Popup>;
 }
 
-export function Settings({ connected, remembered, failed, save, close, openSafety }: {
+export function Settings({ connected, remembered, failed, save, close, cancel, openSafety }: {
   connected: boolean;
   remembered: boolean;
   failed: boolean;
   save: (value: string | null, remember: boolean) => Promise<boolean>;
   close: () => void;
-  openSafety: () => void;
+  cancel: () => void;
+  openSafety: MouseEventHandler<HTMLButtonElement>;
 }) {
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const check = useRef<HTMLInputElement>(null);
   async function submit(forget: boolean) {
     const value = field.current!.value.trim();
-    field.current!.value = "";
     setBusy(true);
     try {
-      if (await save(forget ? null : value, !!check.current?.checked)) close();
+      if (await save(forget ? null : value, !!check.current?.checked)) {
+        if (!forget) field.current!.value = "";
+        if (forget && check.current) check.current.checked = false;
+        close();
+      }
     } finally {
       setBusy(false);
     }
@@ -102,7 +146,7 @@ export function Settings({ connected, remembered, failed, save, close, openSafet
     <div className="key-actions">
       <Link href={apiSettings}>Venice API settings</Link>
       <button type="button" className="text-link" onClick={openSafety}>Is this safe?</button>
-      <button type="button" className="btn btn-ghost" onClick={close}>Cancel</button>
+      <button type="button" className="btn btn-ghost" onClick={cancel}>Cancel</button>
     </div>
   </>;
   return <form className="key-form" autoComplete="off" onSubmit={(event) => {
@@ -112,7 +156,7 @@ export function Settings({ connected, remembered, failed, save, close, openSafet
     <h2>Settings</h2>
     {failed && <p className="key-error" role="alert">Could not update key storage. Check your device settings and try again.</p>}
     <label>Venice API key
-      <input ref={field} type="password" autoComplete="off" spellCheck={false} required={!connected}
+      <input ref={field} type="password" autoComplete="off" spellCheck={false} required={!connected} disabled={busy}
         pattern="\S+" placeholder={connected ? "Key saved. Paste a new key to replace it." : "Paste your key here"} />
     </label>
     <p>Use an Inference Only key with a spending limit. {browser
@@ -127,7 +171,7 @@ export function Settings({ connected, remembered, failed, save, close, openSafet
     <div className="key-actions">
       <button className="btn btn-primary" disabled={busy}>Save key</button>
       <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void submit(true)}>Forget key</button>
-      <button className="btn btn-ghost" type="button" onClick={close}>Cancel</button>
+      <button className="btn btn-ghost" type="button" onClick={cancel}>Cancel</button>
     </div>
   </form>;
 }

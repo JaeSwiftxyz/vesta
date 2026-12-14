@@ -1,32 +1,23 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import { Build, SupportNote } from "./Trust";
 import { QRCodeSVG } from "qrcode.react";
 import { support } from "../config/support";
-
-function trapTab(event: KeyboardEvent<HTMLDivElement>) {
-  if (event.key !== "Tab") return;
-  const controls = event.currentTarget.querySelectorAll<HTMLElement>("button, a[href]");
-  const first = controls[0];
-  const last = controls[controls.length - 1];
-  if (event.target === event.currentTarget || event.target === (event.shiftKey ? first : last)) {
-    event.preventDefault();
-    (event.shiftKey ? last : first).focus();
-  }
-}
+import { openPopup, Popup } from "./Popup";
 
 export function Support() {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState("");
-  const trigger = useRef<HTMLButtonElement>(null);
-  const close = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDialogElement>(null);
 
   return (
     <>
       <button
         className="btn support-trigger"
-        ref={trigger}
         type="button"
-        popoverTarget="support"
+        onClick={(event) => {
+          setOpen(true);
+          openPopup(panel.current, event.currentTarget);
+        }}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls="support"
@@ -37,43 +28,13 @@ export function Support() {
         </svg>
         Support
       </button>
-      <div
-        id="support"
-        className="support-panel"
-        popover="auto"
-        tabIndex={-1}
-        role="dialog"
-        aria-labelledby="support-title"
-        onToggle={(event) => {
-          const visible = event.newState === "open";
-          setOpen(visible);
-          if (visible) {
-            event.currentTarget.scrollTop = 0;
-            close.current?.focus({ preventScroll: true });
-          } else {
-            setExpanded("");
-          }
-        }}
-        onBlur={(event) => {
-          const next = event.relatedTarget;
-          if (next && next !== trigger.current && !event.currentTarget.contains(next)) {
-            event.currentTarget.hidePopover();
-          }
-        }}
-        onKeyDown={trapTab}
-      >
+      <Popup id="support" panel={panel} className="support-panel" label="Free forever. Tips keep it going."
+        onClose={() => {
+          setOpen(false);
+          setExpanded("");
+        }}>
         <div className="support-heading">
-          <h2 id="support-title">Free forever. Tips keep it going.</h2>
-          <button
-            type="button"
-            ref={close}
-            className="icon-btn"
-            aria-label="Close support"
-            popoverTarget="support"
-            popoverTargetAction="hide"
-          >
-            ×
-          </button>
+          <h2>Free forever. Tips keep it going.</h2>
         </div>
         {support.stripeTipUrl && (
           <a className="btn btn-primary support-card" href={support.stripeTipUrl}
@@ -102,7 +63,7 @@ export function Support() {
         <div className="support-links">
           <SupportLinks />
         </div>
-      </div>
+      </Popup>
     </>
   );
 }
@@ -216,7 +177,10 @@ export function SupportLinks({ grouped = false }: { grouped?: boolean }) {
   return links.map((link) => <SupportLink key={link.href} {...link} />);
 }
 
-export function Credit({ openSettings, openSafety }: { openSettings: () => void; openSafety: () => void }) {
+export function Credit({ openSettings, openSafety }: {
+  openSettings: MouseEventHandler<HTMLButtonElement>;
+  openSafety: MouseEventHandler<HTMLButtonElement>;
+}) {
   return (
     <footer className="credit" aria-label="Vesta">
       <span className="credit-byline">Made by <strong>Josh Walker</strong> AKA <strong>JUST G</strong></span>

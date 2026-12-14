@@ -68,7 +68,7 @@ export function InfoTip({ label, text, stat = false }: { label: string; text: st
 
   function show(button: HTMLButtonElement) {
     const panel = tip.current;
-    if (!panel || document.querySelector('[role="dialog"]:popover-open, dialog:modal')) return;
+    if (!panel || document.querySelector("dialog:modal")) return;
     panel.showPopover();
     if (stat) positionStats(button.closest(".topbar-stats")!);
     else position(panel, button);

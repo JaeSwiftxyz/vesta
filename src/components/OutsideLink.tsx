@@ -3,6 +3,7 @@ import { useRef, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { author, desktop, repo, site } from "../config/mode";
 import { support } from "../config/support";
+import { openPopup, Popup } from "./Popup";
 
 const trusted = new Set([
   author, repo, site, "https://venice.ai", "https://venice.ai/settings/api",
@@ -36,24 +37,24 @@ export function OutsideLink({ href, children }: { href?: string; children?: Reac
   const dialog = useRef<HTMLDialogElement>(null);
   const address = webAddress(href ?? "");
   return <>
-    <button type="button" className="text-link" onClick={() => {
+    <button type="button" className="text-link" onClick={(event) => {
       if (trusted.has(address)) open(address);
-      else dialog.current?.showModal();
+      else openPopup(dialog.current, event.currentTarget);
     }}>{children}</button>
-    {createPortal(<dialog className="trust" ref={dialog} aria-label="You're leaving Vesta">
+    {createPortal(<Popup className="trust" panel={dialog} label="You're leaving Vesta">
       {address ? <>
         <h2>You're leaving Vesta</h2>
         <p>This link goes to an outside website. Vesta does not check or control it, so please only open links you trust. You are responsible for where you go from here.</p>
         <p className="address" dir="ltr">{address}</p>
       </> : <p>This type of link can't be opened from Vesta.</p>}
       <div className="key-actions">
-        <button type="button" className="btn btn-primary" onClick={() => dialog.current?.close()}>Cancel</button>
+        <button type="button" className="btn btn-primary" data-popup-focus onClick={() => dialog.current?.close()}>Cancel</button>
         {address && <button type="button" className="btn btn-ghost" onClick={() => {
           dialog.current?.close();
           open(address);
         }}>Open link</button>}
       </div>
-    </dialog>, document.body)}
+    </Popup>, document.body)}
   </>;
 }
 
