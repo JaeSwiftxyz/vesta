@@ -1,3 +1,6 @@
+import { browser, standalone } from "./config/mode";
+import { changeCredential, watchCredentials } from "./services/credentials";
+import { Settings } from "./components/Trust";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchHealth, fetchModels } from "./api";
 import { BalanceBadge } from "./components/BalanceBadge";
@@ -23,7 +26,12 @@ export default function App() {
   const [models, setModels] = useState<VeniceModel[]>([]);
   const [defaultModel, setDefaultModel] = useState(FALLBACK_DEFAULT);
   const [bootError, setBootError] = useState<string | null>(null);
-  const [hasKey, setHasKey] = useState(true);
+  const [hasKey, setHasKey] = useState(!standalone);
+  const [remembered, setRemembered] = useState(false);
+  const [generation, refresh] = useState(0);
+  const [credentialError, setCredentialError] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+  const settings = useRef<HTMLDialogElement>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showSystem, setShowSystem] = useState(false);
   const instructionsButton = useRef<HTMLButtonElement>(null);
@@ -45,9 +53,42 @@ export default function App() {
   } = useChats(defaultModel);
 
   const { streaming, error, setError, send, retry, stop } = useStreamChat();
-  const balance = useBalance(balanceTick);
+  const balance = useBalance(balanceTick, standalone ? hasKey : true);
   const { totalUsd, addSpend } = useSpend();
   const { presets, savePreset, deletePreset } = usePresets();
+
+  function resetAccount() {
+    stop();
+    setError(null);
+    setBootError(null);
+    setHasKey(false);
+    setRemembered(false);
+    setModels([]);
+    refresh((n) => n + 1);
+    setBalanceTick((n) => n + 1);
+  }
+
+  async function save(value: string | null, remember: boolean) {
+    try {
+      await changeCredential(value, remember);
+      setCredentialError(false);
+    } catch {
+      setCredentialError(true);
+    } finally {
+      resetAccount();
+    }
+  }
+
+  useEffect(() => {
+    if (!standalone) return;
+    const warn = () => setUnsaved(true);
+    window.addEventListener("venice-storage-error", warn);
+    const unwatch = browser ? watchCredentials(resetAccount) : undefined;
+    return () => {
+      window.removeEventListener("venice-storage-error", warn);
+      unwatch?.();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +97,9 @@ export default function App() {
         const health = await fetchHealth();
         if (cancelled) return;
         setHasKey(health.hasKey);
+        setRemembered(!!health.remembered);
         if (!health.hasKey) {
+          if (standalone) return;
           setBootError(
             "No API key yet. Open the .env file in the project folder and paste your Venice key after VENICE_API_KEY="
           );
@@ -75,7 +118,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [generation]);
 
   const selectedModel = useMemo(() => {
     const id = activeChat?.model || defaultModel;
@@ -110,6 +153,25 @@ export default function App() {
   function settle() {
     setBalanceTick((n) => n + 1);
   }
+
+  const keyWarning = credentialError && (
+    <div className="banner" role="alert">Could not update key storage. Check your device settings and try again.</div>
+  );
+
+  if (standalone && !hasKey) return (
+    <main className="main welcome">
+      <header className="topbar">
+        <span className="brand"><span className="brand-mark" aria-hidden />Venice Chat</span>
+        <Help /><Support />
+      </header>
+      {keyWarning}
+      {bootError && <div className="banner" role="alert">{bootError}</div>}
+      <section className="connect">
+        <Settings key={generation} connected={false} remembered={false} save={save} />
+      </section>
+      <Credit />
+    </main>
+  );
 
   return (
     <div className="app-shell">
@@ -189,6 +251,13 @@ export default function App() {
           <Support />
         </header>
 
+        {standalone && hasKey && (
+          <dialog onClose={(event) => event.currentTarget.querySelector("form")?.reset()} ref={settings} className="trust" aria-label="Settings">
+            <Settings key={generation} connected remembered={remembered} save={save} close={() => settings.current?.close()} />
+          </dialog>
+        )}
+        {keyWarning}
+        {unsaved && <div className="banner" role="alert">Some changes could not be saved. Save important chats before closing and check your storage space.</div>}
         {(bootError || error) && (
           <div className="banner" role="alert">
             <span>{error || bootError}</span>
@@ -272,7 +341,7 @@ export default function App() {
             });
           }}
         />
-        <Credit />
+        <Credit openSettings={standalone && hasKey ? () => settings.current?.showModal() : undefined} />
       </main>
     </div>
   );

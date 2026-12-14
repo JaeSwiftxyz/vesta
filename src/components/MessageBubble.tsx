@@ -1,4 +1,6 @@
 import { isValidElement, useState, type ReactNode } from "react";
+import { standalone } from "../config/mode";
+import { OutsideLink, PlainText } from "./OutsideLink";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ChatMessage } from "../types";
@@ -86,12 +88,16 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
       ) : null}
 
       {isUser ? (
-        <div className="bubble-text plain">{message.content}</div>
+        <div className="bubble-text plain">{standalone ? <PlainText text={message.content} /> : message.content}</div>
       ) : (
         <div className="bubble-text markdown">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
+              ...(standalone ? {
+                a: OutsideLink,
+                img: ({ alt }: { alt?: string }) => <span>{alt}</span>,
+              } : {}),
               pre({ children }) {
                 const { text, className } = extractCode(children);
                 return <CodeBlock className={className}>{text}</CodeBlock>;

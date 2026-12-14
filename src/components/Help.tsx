@@ -1,3 +1,4 @@
+import { standalone } from "../config/mode";
 import { SupportLinks } from "./Support";
 
 export function Help() {
@@ -27,7 +28,7 @@ export function Help() {
           <button className="icon-btn" type="button" popoverTarget="help"
             popoverTargetAction="hide" aria-label="Close help">×</button>
         </div>
-        <p className="help-intro">Local Venice chat. Your key stays on this PC.</p>
+        <p className="help-intro">{standalone ? "Use Settings to save or forget your Venice API key." : "Local Venice chat. Your key stays on this PC."}</p>
         <div className="help-section">
           <h3>Pick a model</h3>
           <p>Compare input and output prices in the picker. Uncensored models are pinned first.</p>

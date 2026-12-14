@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { standalone } from "../config/mode";
+import { Build, Safety, SupportNote } from "./Trust";
 import { QRCodeSVG } from "qrcode.react";
 import { support } from "../config/support";
 
@@ -97,6 +99,7 @@ export function Support() {
             and we both get $10 in API credits.
           </p>
         )}
+        <SupportNote />
         <div className="support-links">
           <SupportLinks />
         </div>
@@ -191,11 +194,15 @@ export function SupportLinks({ grouped = false }: { grouped?: boolean }) {
   return links.map((link) => <SupportLink key={link.href} {...link} />);
 }
 
-export function Credit() {
+export function Credit({ openSettings }: { openSettings?: () => void }) {
   return (
     <footer className="credit">
       <span>Made by <strong>Josh Walker</strong> AKA <strong>JUST G</strong></span>
       <span className="credit-links"><SupportLinks grouped /></span>
+      {standalone && <span className="trust-links">
+        {openSettings && <button className="text-link" type="button" onClick={openSettings}>Settings</button>}
+        <Safety /><Build />
+      </span>}
     </footer>
   );
 }

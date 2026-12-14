@@ -1,3 +1,4 @@
+import { browser, desktop } from "../config/mode";
 import { useState } from "react";
 import type { ChatSession } from "../types";
 
@@ -43,7 +44,7 @@ export function Sidebar({
             <span className="brand-mark" aria-hidden />
             <div>
               <div className="brand-name">Venice Chat</div>
-              <div className="brand-sub">Private · local</div>
+              <div className="brand-sub">{browser ? "Browser" : desktop ? "Desktop" : "Private · local"}</div>
             </div>
           </div>
           <button type="button" className="btn btn-primary" onClick={onNew}>

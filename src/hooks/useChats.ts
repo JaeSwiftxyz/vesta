@@ -1,3 +1,5 @@
+import { standalone } from "../config/mode";
+import { readRecord, writeRecord } from "../lib/indexedDb";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadFileStore, loadLocalStore, saveFileStore, saveLocalStore } from "../lib/storage";
 import { conversationKey } from "../lib/tokens";
@@ -33,8 +35,8 @@ export function useChats(defaultModel: string) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const local = loadLocalStore();
-      const file = await loadFileStore();
+      const local = standalone ? (await readRecord<ChatsStore>("chats") ?? null) : loadLocalStore();
+      const file = standalone ? null : await loadFileStore();
       const store = pickFresher(local, file);
       if (cancelled) return;
 
@@ -58,6 +60,10 @@ export function useChats(defaultModel: string) {
   useEffect(() => {
     if (!ready) return;
     const store: ChatsStore = { chats, activeId };
+    if (standalone) {
+      void writeRecord("chats", store);
+      return;
+    }
     saveLocalStore(store);
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {

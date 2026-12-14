@@ -4,6 +4,12 @@
 *.local.json
 node_modules
 dist
+dist-browser/
+dist-desktop/
+src-tauri/target/
+src-tauri/gen/
+test-results/
+playwright-report/
 logs/
 *.tsbuildinfo
 .DS_Store

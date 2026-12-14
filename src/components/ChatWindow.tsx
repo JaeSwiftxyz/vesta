@@ -1,3 +1,4 @@
+import { standalone } from "../config/mode";
 import { useEffect, useRef } from "react";
 import type { ChatMessage, VeniceModel } from "../types";
 import { MessageBubble } from "./MessageBubble";
@@ -25,7 +26,7 @@ export function ChatWindow({
     return (
       <div className="empty-state">
         <h1>Venice Chat</h1>
-        <p>Private chat on this PC. Your key stays in the helper server, not the browser.</p>
+        <p>{standalone ? "Your chats stay on this device. Messages go directly to Venice." : "Private chat on this PC. Your key stays in the helper server, not the browser."}</p>
       </div>
     );
   }

@@ -1,7 +1,11 @@
+import { standalone } from "./config/mode";
+import { status } from "./services/credentials";
+import * as venice from "./services/venice";
 import { messageFromErrorPayload } from "./lib/errors";
 import type { ModelsResponse } from "./types";
 
 export async function fetchModels(): Promise<ModelsResponse> {
+  if (standalone) return venice.models();
   const res = await fetch("/api/models");
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -10,7 +14,11 @@ export async function fetchModels(): Promise<ModelsResponse> {
   return data as ModelsResponse;
 }
 
-export async function fetchHealth(): Promise<{ ok: boolean; hasKey: boolean }> {
+export async function fetchHealth(): Promise<{ ok: boolean; hasKey: boolean; remembered?: boolean }> {
+  if (standalone) {
+    const [hasKey, remembered] = await status();
+    return { ok: true, hasKey, remembered };
+  }
   const res = await fetch("/api/health");
   if (!res.ok) throw new Error("Helper server is not responding.");
   return res.json();
@@ -36,7 +44,15 @@ export async function streamChat(options: {
   signal: AbortSignal;
   handlers: StreamHandlers;
 }): Promise<void> {
-  const res = await fetch("/api/chat", {
+  const res = standalone ? await venice.chat({
+    model: options.model,
+    messages: options.messages,
+    stream: true,
+    venice_parameters: { include_venice_system_prompt: false },
+    stream_options: { include_usage: true },
+    temperature: Math.min(2, Math.max(0, options.temperature)),
+    ...(options.maxTokens && options.maxTokens > 0 ? { max_completion_tokens: options.maxTokens } : {}),
+  }, options.signal) : await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -55,7 +71,7 @@ export async function streamChat(options: {
   }
 
   if (!res.body) {
-    throw new Error("No response stream from the helper server.");
+    throw new Error(standalone ? "Venice did not send a reply." : "No response stream from the helper server.");
   }
 
   const reader = res.body.getReader();
