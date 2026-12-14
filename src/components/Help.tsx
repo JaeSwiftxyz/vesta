@@ -22,15 +22,15 @@ export function Help() {
           <p>Compare input and output prices in the picker. Uncensored models are pinned first.</p>
           <p>
             <code>[vision]</code> on a model means it can read images you attach.
-            Models without it are <span className="text-only">text-only</span>, so the
+            Models without it are <span className="text-only">text-only</span>. The
             Image button only works on <code>[vision]</code> models.
           </p>
         </div>
         <div className="help-section">
           <h3>Chat controls</h3>
-          <p><strong>Instructions</strong> = standing rules for this chat. Pick or save a preset; the button shows which one is on.</p>
-          <p><strong>Ask another model</strong> = re-send your last question to a different model to compare answers.</p>
-          <p>Use <strong>Save chat</strong> to download Markdown.</p>
+          <p><strong>Instructions</strong> are standing rules the model follows for this chat. Pick or save a preset. The button shows which one is on.</p>
+          <p><strong>Ask another model</strong> sends your last question to a different model so you can compare answers.</p>
+          <p>Use <strong>Save chat</strong> to download this chat as a Markdown file, which is plain text with simple formatting.</p>
         </div>
         <div className="help-section">
           <p>Tips through <strong>Support</strong> are optional.</p>

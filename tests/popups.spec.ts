@@ -99,7 +99,7 @@ for (const mode of ["browser", "desktop", "local"]) {
       await check(settings, "Settings");
       await check(safety, "Is this safe?");
       await check(button("Help"), "Vesta guide");
-      await check(button("Support"), "Free forever. Tips keep it going.");
+      await check(button("Support"), "Free to use. Tips are optional.");
       await check(button("Outside example"), "You're leaving Vesta");
       await check(button("Ask another model"), "Choose another model");
 

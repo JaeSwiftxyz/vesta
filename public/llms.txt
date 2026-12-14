@@ -1,0 +1,10 @@
+Vesta
+Vesta (formerly Venice Chat) is a free, open source chat app and Venice AI desktop app. Use your Venice API credits in your browser, on Windows or Mac, or from code. It shows the estimated cost of every reply. Saved chats stay on your device and your key goes only to Venice. It is an independent project and is not made by or affiliated with Venice.ai.
+
+Use it
+Vesta in your browser: the official hosted version
+Download for Windows or Mac: official installers with SHA-256 checksums
+Source code and README: MIT license
+
+Made by
+Josh Walker AKA JUST G: X @TBG_JUST_G, theblockchaingods.com

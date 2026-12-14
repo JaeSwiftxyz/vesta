@@ -177,7 +177,7 @@ export default function App() {
         if (!health.hasKey) {
           if (standalone) return;
           setBootError(
-            "No API key yet. Open the .env file in the project folder and paste your Venice key after VENICE_API_KEY="
+            "No API key yet. Open the .env file in the project folder, paste your Venice key after VENICE_API_KEY= and save. Then restart Vesta."
           );
           return;
         }

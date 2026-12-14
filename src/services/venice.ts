@@ -10,7 +10,7 @@ type Route = keyof typeof paths;
 
 function failed(status: unknown) {
   if (status === 499) return new DOMException("Stopped", "AbortError");
-  if (status === 401) return new Error("Venice declined this request. Check your key in Settings and your access to this model.");
+  if (status === 401) return new Error("401: Venice declined this request. Check your key in Settings and check that your account can use this model.");
   return new Error(messageFromErrorPayload(typeof status === "number" ? status : 503, null));
 }
 

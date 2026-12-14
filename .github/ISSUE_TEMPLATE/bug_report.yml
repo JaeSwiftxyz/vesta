@@ -10,7 +10,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Include your operating system, browser, Node.js version, and app version or commit if known.
+      description: Which version are you using: browser, desktop or run from code? Include your operating system and browser. Add your Node.js version only if you run from code. Add the app version or commit if you know it.
     validations:
       required: true
   - type: textarea

@@ -1,5 +1,4 @@
-# github: TheBlockchainGods
 custom:
   - "https://github.com/TheBlockchainGods/vesta#support"
   - "https://theblockchaingods.com"
-  # Add the Stripe URL from src/config/support.ts here when available.
+  - "https://buy.stripe.com/3cIfZbf4pegd8KH54k4ZG03"

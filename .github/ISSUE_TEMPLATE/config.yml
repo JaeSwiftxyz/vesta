@@ -2,4 +2,4 @@ blank_issues_enabled: true
 contact_links:
   - name: Setup help
     url: https://github.com/TheBlockchainGods/vesta#pick-your-version
-    about: Follow the setup instructions for Windows, macOS, or Linux.
+    about: Follow the steps for the browser, the desktop app (Windows or Mac) or running from code.

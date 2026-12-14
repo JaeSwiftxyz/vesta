@@ -15,3 +15,5 @@ If the private form is unavailable, open an issue asking the maintainer to enabl
 ## Official copies
 
 Get Vesta from [vesta.theblockchaingods.com](https://vesta.theblockchaingods.com) or [GitHub Releases](https://github.com/TheBlockchainGods/vesta/releases).
+
+Copies from other sites are not ours. Do not trust them with your key.

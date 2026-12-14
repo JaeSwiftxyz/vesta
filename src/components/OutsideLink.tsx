@@ -44,7 +44,7 @@ export function OutsideLink({ href, children }: { href?: string; children?: Reac
     {createPortal(<Popup className="trust" panel={dialog} label="You're leaving Vesta">
       {address ? <>
         <h2>You're leaving Vesta</h2>
-        <p>This link goes to an outside website. Vesta does not check or control it, so please only open links you trust. You are responsible for where you go from here.</p>
+        <p>This link goes to an outside website. Vesta does not check or control it. Only open links you trust.</p>
         <p className="address" dir="ltr">{address}</p>
       </> : <p>This type of link can't be opened from Vesta.</p>}
       <div className="key-actions">

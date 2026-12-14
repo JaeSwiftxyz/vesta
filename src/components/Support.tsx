@@ -29,13 +29,13 @@ export function Support() {
         </svg>
         Support
       </button>
-      <Popup id="support" panel={panel} className="support-panel" label="Free forever. Tips keep it going."
+      <Popup id="support" panel={panel} className="support-panel" label="Free to use. Tips are optional."
         onClose={() => {
           setOpen(false);
           setExpanded("");
         }}>
         <div className="support-heading">
-          <h2>Free forever. Tips keep it going.</h2>
+          <h2>Free to use. Tips are optional.</h2>
         </div>
         {support.stripeTipUrl && (
           <a className="btn btn-primary support-card" href={support.stripeTipUrl}
@@ -53,11 +53,11 @@ export function Support() {
         ))}
         {support.veniceReferralUrl && (
           <p className="support-referral">
-            Want Venice's web app too? Go Pro with my{" "}
+            Want Venice's web app too? You can use my{" "}
             <a href={support.veniceReferralUrl} target="_blank" rel="noopener noreferrer">
               referral link
-            </a>{" "}
-            and we both get $10 in API credits.
+            </a>
+            . Venice may give both of us bonus credits. Check Venice's current terms.
           </p>
         )}
         <SupportNote />
