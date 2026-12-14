@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import { Build, SupportNote } from "./Trust";
 import { QRCodeSVG } from "qrcode.react";
 import { support } from "../config/support";
+import { repo } from "../config/mode";
 import { openPopup, Popup } from "./Popup";
 
 export function Support() {
@@ -150,10 +151,26 @@ const links = [
   },
 ];
 
+const footerLinks = [
+  {
+    href: repo,
+    label: "GitHub",
+    description: "Vesta on GitHub",
+    icon: <path stroke="currentColor" d="m8 5-6 7 6 7m8-14 6 7-6 7m-3-15-2 16" />,
+  },
+  {
+    href: support.stripeTipUrl,
+    label: "Tip",
+    description: "Tip by card with Stripe",
+    icon: <path stroke="currentColor" d="M12 21 3.8 12.6C-1.8 6.5 6.6-1 12 5.6 17.4-1 25.8 6.5 20.2 12.6Z" />,
+  },
+];
+
 function SupportLink({ href, label, description, icon, footer = false }: typeof links[number] & { footer?: boolean }) {
+  const accessibleLabel = footer && href === x ? `${label}, ${description}` : description ?? label;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer"
-      aria-label={`${description ?? label} (opens in new tab)`}>
+      aria-label={`${accessibleLabel} (opens in new tab)`}>
       {footer ? <>
         <svg className="credit-link-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
           {icon}
@@ -170,6 +187,7 @@ export function SupportLinks({ grouped = false }: { grouped?: boolean }) {
       <>
         <span className="credit-link-group">{links.slice(0, 2).map((link) => <SupportLink key={link.href} {...link} footer />)}</span>
         <span className="credit-link-group">{links.slice(2).map((link) => <SupportLink key={link.href} {...link} footer />)}</span>
+        <span className="credit-link-group">{footerLinks.map((link) => <SupportLink key={link.href} {...link} footer />)}</span>
       </>
     );
   }

@@ -2,6 +2,17 @@ import { readFileSync } from "node:fs";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 
+const site = "https://vesta.theblockchaingods.com/";
+const repo = "https://github.com/TheBlockchainGods/vesta";
+
+function readFaq() {
+  const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8");
+  const section = readme.split(/^## FAQ\s*$/m)[1]?.split(/^## /m)[0];
+  if (!section) throw new Error("Missing the README FAQ");
+  return Array.from(section.matchAll(/^### ([^\r\n]+)\r?\n([\s\S]*?)(?=^### |(?![\s\S]))/gm),
+    ([, question, answer]) => ({ question, answer: answer.trim().replace(/\s+/g, " ") }));
+}
+
 function envPort(raw: string | undefined, fallback: number): number {
   if (raw == null || raw.trim() === "") return fallback;
   const n = Number(raw);
@@ -12,6 +23,34 @@ function envPort(raw: string | undefined, fallback: number): number {
 export default defineConfig(({ mode }) => {
   const browser = mode === "browser";
   const standalone = browser || mode === "desktop";
+  const faq = browser ? readFaq() : [];
+  const socials = ["https://x.com/TBG_JUST_G", "https://linkedin.com/in/joshua-walker-2166103bb"];
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        name: "Vesta",
+        url: site,
+        downloadUrl: repo + "/releases/latest",
+        applicationCategory: "UtilitiesApplication",
+        operatingSystem: ["Windows", "macOS", "Web"],
+        isAccessibleForFree: true,
+        offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+        license: repo + "/blob/main/LICENSE",
+        author: { "@type": "Person", name: "Josh Walker AKA JUST G", sameAs: socials },
+        sameAs: [...socials, repo],
+      },
+      {
+        "@type": "FAQPage",
+        mainEntity: faq.map(({ question, answer }) => ({
+          "@type": "Question",
+          name: question,
+          acceptedAnswer: { "@type": "Answer", text: answer },
+        })),
+      },
+    ],
+  };
   const csp = [
     "default-src 'self'", "base-uri 'none'", "object-src 'none'", "script-src 'self'",
     "script-src-attr 'none'", "style-src 'self'", "style-src-attr 'none'", "font-src 'self'",
@@ -29,7 +68,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: "/",
-    define: { __REVISION__: JSON.stringify(revision) },
+    define: { __REVISION__: JSON.stringify(revision), __VESTA_FAQ__: JSON.stringify(faq) },
     ...(standalone && {
       envDir: "pages",
       build: { outDir: browser ? "dist-browser" : "dist-desktop", assetsInlineLimit: 0 },
@@ -45,10 +84,10 @@ export default defineConfig(({ mode }) => {
       transformIndexHtml: {
         order: "pre",
         handler(html: string) {
-          const stripped = html.replace(/<link\s+[^>]*fonts\.(googleapis|gstatic)\.com[^>]*>/g, "");
           const policy = browser ? `<meta http-equiv="Content-Security-Policy" content="${csp}" />` : "";
-          return stripped.replace("<head>", `<head>\n    ${policy}<meta name="referrer" content="no-referrer" />`)
-            .replace("</head>", '<script type="module" src="/src/bundledFonts.ts"></script></head>');
+          const json = browser ? `<script type="application/ld+json">${JSON.stringify(structuredData).replace(/</g, "\\u003c")}</script>` : "";
+          return html.replace("<head>", `<head>\n    ${policy}<meta name="referrer" content="no-referrer" />`)
+            .replace("</head>", `${json}</head>`);
         },
       },
     }],

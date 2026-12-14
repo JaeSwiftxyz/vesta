@@ -38,6 +38,13 @@ export function Help() {
             <SupportLinks />
           </div>
         </div>
+        {__VESTA_FAQ__.length > 0 && <details className="help-section">
+          <summary>FAQ</summary>
+          {__VESTA_FAQ__.map(({ question, answer }) => <div key={question}>
+            <h3>{question}</h3>
+            <p>{answer}</p>
+          </div>)}
+        </details>}
       </Popup>
     </>
   );

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { browser, desktop, site } from "./config/mode";
 import { handleDesktopLinks } from "./components/OutsideLink";
+import "./bundledFonts";
 import "./index.css";
 
 if (desktop) {

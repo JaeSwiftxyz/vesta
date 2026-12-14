@@ -2,167 +2,168 @@
 
 A private, open source app for Venice AI
 
-Vesta uses your own Venice.ai credits.
-
-## 3 ways to use it
-
-1. **Download**. Get the Windows or Mac app from [GitHub Releases](https://github.com/TheBlockchainGods/vesta/releases/latest). No Node.js or terminal needed. See [Download and install](#download-and-install).
-2. **Browser**. Open [vesta.theblockchaingods.com](https://vesta.theblockchaingods.com). Follow Get started to create a key, or open Settings to save, change, or forget your key.
-3. **From the code**. Follow the [local quick start](#quick-start) to run the original version on your computer.
-
-The download and browser links will work after their first publication.
-
-![A conversation in Vesta with reply costs and a model picker](docs/screenshots/chat.png)
-
-| Compare answers | Set instructions | Support the project |
-| --- | --- | --- |
-| ![Search for another model](docs/screenshots/ask-another-model.png) | ![Select a saved preset for this chat](docs/screenshots/instructions.png) | ![View the optional tipping methods](docs/screenshots/support.png) |
-
-Screenshots use sample conversations, prices, and balances.
-
-## Why
-
-Venice's free web plan has a daily prompt limit even if you bought credits. Those credits work through the Venice API, where you pay per token. Vesta lets you use them from a chat window on your own computer.
-
-## Features
-
-- Compare input and output prices in the model picker. Models marked `[uncensored]` are pinned first. Attach or paste up to four images with a `[vision]` model.
-- Read replies as they stream in, or click **Stop**. Copy a whole Markdown reply or just one code block.
-- Use **Ask another model** under the latest reply to search for a model and compare its answer to the same question.
-- Track estimated costs for the last reply, this chat, and all time. Check your USD and DIEM balances when Venice provides them.
-- Set **Instructions** for one chat and save presets to reuse. Open **Advanced** to adjust temperature and the maximum reply length in tokens.
-- Search saved chats by title, instructions, or message text. Download a conversation as Markdown with **Save chat**.
-- Open **Help** for a quick guide or use the info buttons for tips.
-
-### Support this project
-
-No pressure to tip. Even $1 helps, but a free [GitHub star](https://github.com/TheBlockchainGods/vesta), a [follow](https://github.com/TheBlockchainGods), or sharing Vesta with a friend helps just as much.
-
-Tips are optional. Open **Support** in the app to copy an address or display a QR code. Check that the coin and network match before sending a tip.
-
-## Download and install
-
-Choose the Windows x64 installer or the Mac disk image for Apple Silicon (aarch64) or Intel (x64). On Mac, check About This Mac if you are unsure. Use macOS 13 or later.
-
-Check the file before opening it. Compare its SHA-256 checksum with the line for that file in `SHA256SUMS.txt` on the same release. You can use `Get-FileHash "filename.exe" -Algorithm SHA256` in Windows PowerShell or `shasum -a 256 "filename.dmg"` in Mac Terminal. Replace the sample filename with your download. If the values differ, stop and download it again.
-
-- **Windows**. The installer has no verified publisher signature. If you trust the official file and SmartScreen appears, select **More info**, then **Run anyway**. Follow the installer and open Vesta from Start.
-- **Mac**. Open the disk image and drag Vesta to Applications. Right-click the app and choose **Open**. If needed, use **System Settings > Privacy & Security > Open Anyway** after trying to launch it. The app uses an ad-hoc signature and has no Apple notarization.
-- **If Mac says the app is damaged**, download it again and check the checksum. Only if you trust the verified official download, reinstall it in Applications and run `xattr -dr com.apple.quarantine "/Applications/Vesta.app"` in Terminal. This removes the download warning for that app. Do not bypass a malware warning or a failed checksum.
-
-Open the app, paste your key and choose **Save key**.
-
-## Security and privacy
-
-GitHub builds and publishes official copies from the same [open code](https://github.com/TheBlockchainGods/vesta) you can read. Nobody uploads the finished app by hand. The only official addresses are [vesta.theblockchaingods.com](https://vesta.theblockchaingods.com) and [GitHub Releases](https://github.com/TheBlockchainGods/vesta/releases). Copies elsewhere are not ours.
-
-Your API key stays on your device and goes directly to Venice with requests. We never see it, store it or pay for it. Venice charges your account and receives the conversation, instructions and images you send. Use an Inference Only key with a spending limit from [Venice API settings](https://venice.ai/settings/api).
-
-- **Browser**. The key stays in this browser. Closing the tab normally clears it unless you choose **Remember on this device**. Restoring a tab can restore a session. **Forget key** clears the current tab's copy and the remembered copy. Close any other tabs with their own session keys.
-- **Desktop**. The key stays in memory until you quit. Remember saves it in Windows Credential Manager or Mac Keychain. Forget key removes it.
-- **Shared computers**. Leave Remember off. Someone using your browser profile may be able to use a saved key. Forget the key and clear private chats before leaving.
-- **Chats, presets and estimated spending** stay in the browser or app on this device. They do not sync. Storage limits vary. Pictures can use several megabytes each. Clearing site or app data can erase your history. Use **Save chat** to keep a copy.
-
-In the browser and desktop versions the page loads its own files. Only Venice receives API requests. Desktop makes these requests through the app. There are no trackers, ads, analytics or outside fonts. Links you open take you to other sites with their own rules.
-
-### Check it yourself
-
-1. Click the version in the footer of an official build to see the exact GitHub code. Local previews have no published version.
-2. In the browser, press F12, open Network, then send a message. The only destination for requests should be `api.venice.ai`. Keep request details private because they include your key.
-3. Open [GitHub Actions](https://github.com/TheBlockchainGods/vesta/actions) to see the build and publication steps. For downloads, compare the checksum as described above.
-
-## Quick start
-
-Install [Node.js](https://nodejs.org/) 20 or newer and [Git](https://git-scm.com/). Choose the commands for your system and run them in a terminal.
-
-### Windows PowerShell
-
-```powershell
-git clone https://github.com/TheBlockchainGods/vesta.git
-cd vesta
-npm install
-Copy-Item .env.example .env
-```
-
-### macOS and Linux
-
-```sh
-git clone https://github.com/TheBlockchainGods/vesta.git
-cd vesta
-npm install
-cp .env.example .env
-```
-
-### Start chatting
-
-1. Open the new `.env` file in a text editor. Paste [your Venice key](#bring-your-own-venice-key) immediately after `VENICE_API_KEY=`, then save the file.
-2. Run `npm run dev` in the project folder. Keep the terminal open while you chat.
-3. Open [http://127.0.0.1:5173](http://127.0.0.1:5173) in your browser.
-
-After setup on Windows, you can double-click [start-vesta.bat](start-vesta.bat) to start the app and open the default page. The web page uses port 5173 and the helper uses port 8787 by default. If you change the web port in `.env`, open the new address manually.
-
-## Bring your own Venice key
-
-Go to [Venice API settings](https://venice.ai/settings/api), create an **Inference Only** key, and set a USD spending limit. Keep the key private. For the version run from code, restart the app after changing it.
-
-### Privacy when running from code
-
-Your key lives in the project folder's `.env` file on your PC. The local Node.js helper reads it and authenticates requests to Venice. The browser receives a flag indicating whether a key is configured. It does not need the key itself.
-
-Both the web page and the helper listen only on `127.0.0.1`. When you send a message, the helper forwards the conversation context, active instructions, and any included images to the Venice API. The page also loads fonts from Google Fonts.
-
-Chats are saved in browser local storage and backed up to `data/chats.local.json`. The helper stores presets in `data/presets.local.json` and the all-time cost estimate in `data/spend.local.json`. These files are plain text. Clearing browser storage alone can leave a backup on disk. Keep the project folder and your browser profile private.
-
-## Build
-
-Run `npm run build` to type-check the frontend and write production web files to `dist/`. The browser still needs the local helper for API requests. Use `npm run build:browser` for the browser site in `dist-browser/` or `npm run build:desktop` for the desktop interface in `dist-desktop/`. Use `npm run desktop:build` for the installer and `npm run desktop:dev` for a development window. Desktop builders need [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) and Rust. The release workflow uses Rust 1.100.1. Users installing a release do not need these tools.
-
-### Set up the official browser site
-
-1. **Verify theblockchaingods.com first.** In the GitHub account or organization that owns this repository, open Settings > Pages > Add a domain. Enter `theblockchaingods.com`. Add GitHub's exact TXT name and value at the DNS provider. Click Verify and wait for Verified. Keep the TXT record.
-2. Open repository Settings > Pages and choose **GitHub Actions** as the source.
-3. Save `vesta.theblockchaingods.com` under Custom domain.
-4. At the DNS provider, add a **CNAME** with name `vesta`, target `theblockchaingods.github.io`, TTL Auto or 3600 and DNS only. Leave the main site unchanged.
-5. After approval, run **Publish Vesta to Pages** from main. The site uses the root path. The build copies `pages/CNAME` to the site root.
-6. Wait for DNS and the certificate, enable **Enforce HTTPS**, then confirm HTTP redirects to HTTPS before entering a key.
-
-The desktop release workflow also runs manually from main. Enter the version in the Tauri configuration without a leading v. Review the three installers and checksums before publishing the draft.
-
-## Costs and errors
-
-Venice charges for input and output tokens. Sending a question to another model makes another billable request. The app estimates costs from reported token counts and model prices. Missing usage or pricing can make the totals incomplete.
-
-- **402** means you are out of balance. Check your Venice credits.
-- **401 `PRO_ONLY_MODEL`** means the model needs Venice Pro. Choose another model.
-- **429** means too many requests. Wait a few seconds and try again.
-
-## FAQ
-
-**Is it free?** The app is free. Venice bills API usage against your credits.
-
-**Do I need Venice Pro?** Only some models require Pro. Choose one available to your account.
-
-**Where is my key?** See [Security and privacy](#security-and-privacy) for each version.
-
-**Does it send my chats anywhere?** Yes. Venice receives the context needed to generate each reply. Your saved chat history stays on your device.
-
-**Can I use it on my phone?** Use the browser version. The version run from code listens on your PC's `127.0.0.1` address. A phone cannot connect to that address on your PC, even on the same Wi-Fi network.
-
-## Contributing
-
-Read the [contributing guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md) before opening a pull request.
-
-## Security
-
-Please [report vulnerabilities privately](SECURITY.md). Never post API keys or private chats in issues.
-
-## Disclaimer
+Use your Venice AI API credits in your browser, on your desktop or from code. See the estimated cost of every reply.
 
 Vesta is an independent project and is not made by or affiliated with Venice.ai.
 
-## Links
+[Use it in your browser](https://vesta.theblockchaingods.com) | [Download the desktop app](https://github.com/TheBlockchainGods/vesta/releases/latest) | [Run it yourself](#run-it-yourself)
 
-Made by Josh Walker AKA JUST G · [X: @TBG_JUST_G](https://x.com/TBG_JUST_G) · [LinkedIn](https://linkedin.com/in/joshua-walker-2166103bb) · [theblockchaingods.com](https://theblockchaingods.com) · [claudewar.info](https://claudewar.info)
+[X @TBG_JUST_G](https://x.com/TBG_JUST_G) | [LinkedIn](https://linkedin.com/in/joshua-walker-2166103bb) | [theblockchaingods.com](https://theblockchaingods.com)
+
+<!-- TODO: Add the verified Telegram profile links for TheBlockchainGods, TBGgambles, TBGlounge and TBGcasino. Add Facebook and Instagram once the exact profile links are available. -->
+
+## Why I built it
+
+Venice's free web plan has a daily prompt limit even if you bought credits. Those credits work through the Venice API, where you pay per token. I built Vesta so you can use those credits from a chat window in your browser or a desktop app.
+
+Vesta is an open source AI chat app with local chat history and estimated reply costs. If you want an uncensored AI client, the model picker puts Venice's uncensored models first.
+
+- Compare model prices and use **Ask another model** to compare replies. Attach or paste up to 4 images with a vision model.
+- Read replies as they come in, stop a reply, or copy Markdown and code.
+- See estimated costs for the last reply, this chat and all time. Check your USD and DIEM balances when Venice provides them.
+- Save **Instructions** as a preset. Set temperature and the reply limit in **Advanced**.
+- Search saved chats by title, instructions or text. Use **Save chat** to download Markdown.
+- Open **Help** or use the info buttons if you get stuck.
+
+## Pick your version
+
+### Browser
+
+Use the Venice AI app from any computer or phone with a browser.
+
+1. [Open Vesta](https://vesta.theblockchaingods.com).
+2. Follow **Get started** to [make a Venice key](#get-a-venice-key). If you already have one, open **Settings**.
+3. Paste the key, choose **Save key** and start chatting.
+
+### Download and install
+
+Use the Venice AI desktop app on Windows or Mac. You can install it without a terminal or Node.js.
+
+1. Open [GitHub Releases](https://github.com/TheBlockchainGods/vesta/releases/latest). Choose Windows x64 or the Mac disk image for Apple Silicon (aarch64) or Intel (x64). On Mac, check **About This Mac** if you are unsure. Use macOS 13 or later.
+2. Check the file against `SHA256SUMS.txt` on the release page. In Windows PowerShell, run `Get-FileHash "filename.exe" -Algorithm SHA256`. In Mac Terminal, run `shasum -a 256 "filename.dmg"`. Replace the sample filename with your download. If the value differs, download it again.
+3. On Windows, run the installer and open Vesta from Start. On Mac, open the disk image and drag Vesta to Applications.
+4. Open Vesta. Follow **Get started** to [make a Venice key](#get-a-venice-key), or open **Settings** and save the key you have.
+
+**Windows**
+
+The Windows installer isn't code signed yet, so Windows may show a blue 'Windows protected your PC' box. Click More info, then Run anyway. You can check the file against the checksums on the Releases page first.
+
+**Mac**
+
+The app uses an ad-hoc signature and has no Apple notarization. Right-click Vesta and choose **Open**. If needed, try **System Settings > Privacy & Security > Open Anyway** after trying to launch the app.
+
+If Mac says the app is damaged, download it again and check the checksum. Only if you trust the verified official download, reinstall it in Applications and run `xattr -dr com.apple.quarantine "/Applications/Vesta.app"` in Terminal. This removes the download warning for that app. Stop if you see a malware warning or the checksum fails.
+
+### Run it yourself
+
+Use this version on your own computer if you want to run Vesta from code or change it.
+
+1. Install [Node.js](https://nodejs.org/) 20 or newer and [Git](https://git-scm.com/).
+2. Open a terminal and run these commands.
+
+   ```sh
+   git clone https://github.com/TheBlockchainGods/vesta.git
+   cd vesta
+   npm install
+   ```
+
+3. Copy the example with `Copy-Item .env.example .env` on Windows PowerShell, or `cp .env.example .env` on Mac or Linux.
+4. [Make a Venice key](#get-a-venice-key). Open your new `.env` file in a text editor, paste the key after `VENICE_API_KEY=` and save.
+5. Run `npm run dev`. Keep the terminal open and go to [http://127.0.0.1:5173](http://127.0.0.1:5173) in your browser.
+
+After setup on Windows, you can double-click [start-vesta.bat](start-vesta.bat). The web page uses port 5173 and the helper uses port 8787 by default. If you change the web port, open the new address manually.
+
+### Get a Venice key
+
+1. Open [Venice API settings](https://venice.ai/settings/api). Sign in or [create a free account with my referral link](https://venice.ai/chat?ref=LY8mU5).
+2. Click **Generate New API Key**, choose **Inference Only** and set a small spending limit.
+3. Copy the key. Venice only shows it once.
+4. In the browser or desktop app, open **Settings**, paste it and press **Save key**. For the version run from code, save it to `.env` and restart Vesta.
+
+### Screenshots
+
+| Desktop with controls open | Phone with controls hidden |
+| --- | --- |
+| <img src="docs/screenshots/chat.png" alt="Desktop Vesta chat with expanded model controls and sample reply costs" width="1440" height="900" loading="lazy"> | <img src="docs/screenshots/phone.png" alt="Vesta on a phone with model controls collapsed" width="360" height="800" loading="lazy"> |
+
+| Compare models | Set instructions | Open Support |
+| --- | --- | --- |
+| <img src="docs/screenshots/ask-another-model.png" alt="The Vesta model comparison dialog" width="1440" height="900" loading="lazy"> | <img src="docs/screenshots/instructions.png" alt="The Vesta instructions dialog with a sample preset" width="1440" height="900" loading="lazy"> | <img src="docs/screenshots/support.png" alt="The optional tipping methods in Vesta Support" width="1440" height="900" loading="lazy"> |
+
+Screenshots use sample conversations, prices and balances.
+
+## Security and your API key
+
+- **Browser.** Your key stays in that tab unless you choose **Remember on this device**. Vesta sends the key only to `api.venice.ai`. **Settings > Forget key** clears the current tab's copy and the remembered copy. Close other tabs using their own session keys. Restoring a tab can restore its session.
+- **Desktop.** Your key stays in memory until you quit. **Remember on this device** saves it in Windows Credential Manager or Mac Keychain. **Settings > Forget key** removes both copies.
+- **Run from code.** The web page and the helper listen on `127.0.0.1`. The helper reads the key from `.env` on your computer and forwards requests to Venice. To remove the key, clear its value from `.env` and restart Vesta. The browser does not receive the key.
+
+Use **Remember on this device** only on a computer you trust. Venice charges your account and receives the messages, instructions and images you send. A private AI chat here means your saved chat history stays on your device. It does not sync.
+
+The local helper backs up chats, presets and all-time cost estimates as plain text in the project folder. Clearing browser storage alone can leave a local backup. Save important conversations before clearing any site or app data.
+
+All versions bundle their fonts. There are no trackers, ads or analytics. Links you open take you to other sites with their own rules.
+
+[vesta.theblockchaingods.com](https://vesta.theblockchaingods.com) and [GitHub Releases](https://github.com/TheBlockchainGods/vesta/releases) are the only official places to get Vesta. GitHub builds the official copies from the same open code you can read.
+
+To check a build, open the version in the footer or review [GitHub Actions](https://github.com/TheBlockchainGods/vesta/actions). In the browser version, you can use the Network tab to see API requests going to Venice. Keep request details private. They include your key. [Report vulnerabilities privately](SECURITY.md).
+
+## Support
+
+No pressure to tip. Even $1 helps, but a free [GitHub star](https://github.com/TheBlockchainGods/vesta), a [follow](https://github.com/TheBlockchainGods), or sharing Vesta with a friend helps just as much.
+
+[Tip by card with Stripe](https://buy.stripe.com/3cIfZbf4pegd8KH54k4ZG03)
+
+Crypto addresses are in Support inside the app. Check that the coin and network match before sending a tip. A free GitHub star helps too.
+
+## FAQ
+
+### Is it free?
+
+The app is free. Venice bills API usage against your credits.
+
+### Do I need Venice Pro?
+
+Only some models require Pro. Choose one available to your account.
+
+### Where is my key?
+
+In your browser tab or its remembered storage, in desktop memory or your system credential store, or in the local .env file if you run from code.
+
+### Does it send my chats anywhere?
+
+Yes. Venice receives the context needed to generate each reply. Your saved chat history stays on your device.
+
+### Can I use it on my phone?
+
+No app store app, but the web version works in your phone's browser.
+
+### Why did I get an error from Venice?
+
+402 means you are out of balance. 401 with PRO_ONLY_MODEL means you need Pro for that model. 429 means you sent too many requests. Wait a few seconds and try again.
+
+Venice charges for input and output tokens. Sending a question to another model makes another billable request. Estimates can be incomplete if usage or model prices are missing.
+
+## More from me
+
+- [claudewar.info](https://claudewar.info) maps global events, infrastructure activity and financial stress in one place.
+- [theblockchaingods.com](https://theblockchaingods.com)
+- [X @TBG_JUST_G](https://x.com/TBG_JUST_G)
+
+<!-- TODO: New to AI? AI for Busy People (The Beginner's Guide to AI) is free at theblockchaingods.com -->
+
+## Made by Josh Walker AKA JUST G
+
+[X @TBG_JUST_G](https://x.com/TBG_JUST_G) | [LinkedIn](https://linkedin.com/in/joshua-walker-2166103bb) | [theblockchaingods.com](https://theblockchaingods.com)
+
+## Build from source
+
+- `npm run build` type-checks and builds the web files for the local helper in `dist/`.
+- `npm run build:browser` builds the hosted browser app in `dist-browser/`.
+- `npm run build:desktop` builds the desktop interface in `dist-desktop/`.
+- `npm run desktop:build` packages the desktop app. Use `npm run desktop:dev` for a development window. Builders need the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). The desktop workflow uses Rust 1.100.1.
+
+See the [maintainer guide](docs/MAINTAINERS.md) for the official browser site and desktop releases. Read the [contributing guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md) before opening a pull request.
 
 ## License
 

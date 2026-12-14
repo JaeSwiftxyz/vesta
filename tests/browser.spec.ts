@@ -11,7 +11,7 @@ test("frame and policy", async ({ page }) => {
     void fetch("https://example.invalid/probe").catch(() => {});
   }));
   expect(violation).toBe("connect-src");
-  await expect(page.locator("script:not([src])")).toHaveCount(0);
+  await expect(page.locator('script:not([src]):not([type="application/ld+json"])')).toHaveCount(0);
 });
 
 test("first run opens the complete app and sends the draft after Settings saves", async ({ page, context }) => {
@@ -24,7 +24,7 @@ test("first run opens the complete app and sends the draft after Settings saves"
     return route.fulfill({ contentType: "text/event-stream", body: 'data: {"choices":[{"delta":{"content":"Test reply"}}]}\n\ndata: [DONE]\n\n' });
   });
   await page.goto("/");
-  await expect(page).toHaveTitle("Vesta");
+  await expect(page).toHaveTitle("Vesta: A Private, Open Source App for Venice AI");
   const onboarding = page.getByRole("region", { name: "Get started with Vesta" });
   await expect(onboarding).toBeVisible();
   await expect(onboarding.getByText("A private, open source app for Venice AI", { exact: true })).toBeVisible();
@@ -122,7 +122,7 @@ test("browser controls, storage and safe links with dummy data", async ({ page, 
     if (width <= 390) {
       await expect(footer.locator(".credit-byline")).toHaveText("Made by Josh Walker AKA JUST G");
       for (const [name, href] of [
-        ["Josh Walker on X", "https://x.com/TBG_JUST_G"],
+        ["X: @TBG_JUST_G, Josh Walker on X", "https://x.com/TBG_JUST_G"],
         ["Josh Walker on LinkedIn", "https://linkedin.com/in/joshua-walker-2166103bb"],
         ["theblockchaingods.com", "https://theblockchaingods.com"],
         ["claudewar.info", "https://claudewar.info"],

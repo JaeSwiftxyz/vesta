@@ -104,6 +104,7 @@ for (const mode of ["browser", "desktop", "local"]) {
       await check(button("Ask another model"), "Choose another model");
 
       const instructions = button("Instructions: Short");
+      if (width === 390) await page.getByRole("button", { name: /Show controls$/ }).click();
       await check(instructions, "Instructions for this chat");
       await instructions.click();
       await check(button("Delete preset"), "Delete preset Short?");
@@ -161,4 +162,25 @@ for (const mode of ["browser", "desktop", "local"]) {
       }
     });
   }
+
+  test(`${mode} help keeps Close visible while scrolling on a phone`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 480 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(mode === "browser" ? "/" : `/${mode}/`);
+
+    const opener = page.getByRole("button", { name: "Help", exact: true });
+    await opener.click();
+    const popup = page.getByRole("dialog", { name: "Vesta guide" });
+    const scroll = popup.locator(".popup-scroll");
+    const hint = popup.getByText("Scroll for more", { exact: true });
+    const close = popup.locator(".popup-close");
+    await expect(hint).toBeVisible();
+    const top = await close.boundingBox();
+    await scroll.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    await expect(hint).toBeHidden();
+    expect(await close.boundingBox()).toEqual(top);
+    await close.click();
+    await expect(popup).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
 }

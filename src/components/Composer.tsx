@@ -142,7 +142,7 @@ export function Composer({
         <div className="composer-previews">
           {images.map((src, i) => (
             <div key={i} className="preview">
-              <img src={src} alt={`Upload ${i + 1}`} />
+              <img src={src} alt={`Upload ${i + 1}`} width="96" height="96" decoding="async" />
               <button
                 type="button"
                 className="icon-btn"

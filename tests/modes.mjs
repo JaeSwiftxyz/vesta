@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 
 const html = readFileSync("dist-browser/index.html", "utf8");
 assert.match(html, /content="default-src 'self';/);
 assert.match(html, /connect-src https:\/\/api\.venice\.ai;/);
 assert.match(html, /manifest-src 'self';/);
-assert.match(html, /<title>Vesta<\/title>/);
+assert.match(html, /<title>Vesta: A Private, Open Source App for Venice AI<\/title>/);
 assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"/);
-assert.doesNotMatch(html, /unsafe-inline|unsafe-eval|fonts\.google|<script(?![^>]*src="\/assets\/)/);
+assert.doesNotMatch(html, /unsafe-inline|unsafe-eval|fonts\.google|<script(?![^>]*(?:src="\/assets\/|type="application\/ld\+json"))/);
+const json = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
+assert.equal(json["@graph"][0].name, "Vesta");
+assert.equal(json["@graph"][1].mainEntity.length, 6);
+assert.match(readFileSync("dist-browser/robots.txt", "utf8"), /https:\/\/vesta\.theblockchaingods\.com\/sitemap\.xml/);
+assert.match(readFileSync("dist-browser/sitemap.xml", "utf8"), /<loc>https:\/\/vesta\.theblockchaingods\.com\/<\/loc>/);
+for (const folder of ["dist-browser", "dist", "dist-desktop"].filter(folder => existsSync(folder + "/index.html"))) {
+  assert.doesNotMatch(readFileSync(folder + "/index.html", "utf8"), /fonts\.(googleapis|gstatic)\.com/);
+  assert(readdirSync(folder + "/assets").some(name => name.startsWith("outfit-") && name.endsWith(".woff2")));
+}
 assert.equal(readFileSync("dist-browser/CNAME","utf8").trim(), "vesta.theblockchaingods.com");
 const manifest = JSON.parse(readFileSync("dist-browser/manifest.webmanifest", "utf8"));
 assert.equal(manifest.name, "Vesta");

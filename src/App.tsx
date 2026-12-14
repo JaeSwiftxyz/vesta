@@ -19,9 +19,19 @@ import { useChats } from "./hooks/useChats";
 import { useStreamChat } from "./hooks/useStreamChat";
 import { downloadChatMarkdown } from "./lib/exportChat";
 import { conversationKey, estimateConversationTokens } from "./lib/tokens";
+import { formatBalanceAmount } from "./lib/pricing";
 import type { ChatSession, ReplyUsage, VeniceModel } from "./types";
 
 const FALLBACK_DEFAULT = "deepseek-v4-1-flash-1017-uncensored";
+const CONTROLS_PREFERENCE = "venice-chat-controls-collapsed";
+const COMPACT_CONTROLS = "(max-width: 768px)";
+
+function readControlsPreference() {
+  try {
+    const value = localStorage.getItem(CONTROLS_PREFERENCE);
+    if (value === "true" || value === "false") return value === "true";
+  } catch { /* The responsive default also works without storage. */ }
+}
 
 export default function App() {
   const [models, setModels] = useState<VeniceModel[]>([]);
@@ -41,6 +51,24 @@ export default function App() {
   const [showSystem, setShowSystem] = useState(false);
   const instructionsButton = useRef<HTMLButtonElement>(null);
   const [balanceTick, setBalanceTick] = useState(0);
+  const [controlsPreference, setControlsPreference] = useState(readControlsPreference);
+  const [compactControls, setCompactControls] = useState(() => matchMedia(COMPACT_CONTROLS).matches);
+  const controlsCollapsed = controlsPreference ?? compactControls;
+
+  useEffect(() => {
+    const media = matchMedia(COMPACT_CONTROLS);
+    const update = () => setCompactControls(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  function toggleControls() {
+    const collapsed = !controlsCollapsed;
+    setControlsPreference(collapsed);
+    try {
+      localStorage.setItem(CONTROLS_PREFERENCE, String(collapsed));
+    } catch { /* Keep the choice for this page. */ }
+  }
 
   const {
     ready,
@@ -186,6 +214,9 @@ export default function App() {
     : item.id === activeChat.presetId) : undefined;
   const edited = Boolean(preset && preset.prompt !== activeChat?.systemPrompt);
   const presetLabel = preset ? preset.name + (edited ? " (edited)" : "") : "Custom";
+  const modelLabel = hasKey ? selectedModel?.name || activeChat?.model || defaultModel : "Connect your key";
+  const usdLabel = balance.usd == null ? "USD unavailable" : `$${formatBalanceAmount(balance.usd)} USD`;
+  const controlsLabel = controlsCollapsed ? "Show controls" : "Hide controls";
 
   function closeInstructions() {
     setShowSystem(false);
@@ -254,7 +285,8 @@ export default function App() {
       />
 
       <main className="main">
-        <header className={`topbar${standalone ? " standalone-topbar" : ""}`}>
+        <header className="topbar">
+          <div className="topbar-row">
           <button
             type="button"
             className="btn btn-ghost menu-btn"
@@ -264,56 +296,22 @@ export default function App() {
           >
             Chats
           </button>
+          <button className="btn btn-ghost controls-toggle" type="button" aria-controls="chat-controls"
+            aria-expanded={!controlsCollapsed}
+            aria-label={controlsCollapsed ? `${modelLabel} ${usdLabel} ${controlsLabel}` : controlsLabel}
+            onClick={toggleControls}>
+            {controlsCollapsed && <span className="controls-summary">
+              <span className="controls-model" title={hasKey ? modelLabel : undefined}>{modelLabel}</span>{" "}
+              {usdLabel}
+            </span>}{" "}
+            <span className="controls-action">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <path d="m4 6 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {controlsLabel}
+            </span>
+          </button>
 
-          <div className="topbar-center">
-            <ModelSelect
-              models={models}
-              value={activeChat?.model || defaultModel}
-              disabled={streaming || !hasKey}
-              needsKey={standalone && !hasKey}
-              onChange={(id) => updateActive({ model: id })}
-            />
-            <div className="chat-tools">
-              <div className="action-pair instruction-action">
-                <button
-                  ref={instructionsButton}
-                  type="button"
-                  className={`btn btn-ghost ${showSystem ? "active" : ""}`}
-                  aria-label={instructionsOn ? `Instructions: ${presetLabel}` : "Instructions"}
-                  aria-expanded={showSystem}
-                  aria-controls="instructions" aria-haspopup="dialog"
-                  onClick={() => showSystem ? closeInstructions() : setShowSystem(true)}
-                >
-                  {instructionsOn ? (
-                    <span className="instruction-label">Instructions: <span>{preset?.name ?? "Custom"}</span></span>
-                  ) : "Instructions"}
-                </button>
-                <InfoTip label="Instructions" text="Optional standing rules the model follows for this whole chat." />
-              </div>
-              <div className="action-pair">
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  aria-label="Download this chat as Markdown"
-                  disabled={!activeChat?.messages.length}
-                  onClick={() => activeChat && downloadChatMarkdown(activeChat)}
-                >
-                  Save chat
-                </button>
-                <InfoTip label="Save chat" text="Download this conversation as a Markdown file." />
-              </div>
-            </div>
-          </div>
-
-          <div className="topbar-stats">
-            <BalanceBadge usd={balance.usd} diem={balance.diem} needsKey={standalone && !hasKey} />
-            <CostBadge
-              lastReplyUsd={activeChat?.lastReplyUsd ?? null}
-              chatUsd={activeChat?.spentUsd || 0}
-              allTimeUsd={totalUsd}
-              hasReply={Boolean(activeChat?.messages.some((message) => message.role === "assistant"))}
-            />
-          </div>
           <div className="header-actions">
             {standalone && <>
               <button className={`btn btn-ghost header-action${needsKey ? " settings-highlight" : ""}`}
@@ -334,6 +332,63 @@ export default function App() {
             </>}
             <Help />
             <Support />
+          </div>
+          </div>
+
+          <div id="chat-controls" className="controls-panel" data-collapsed={controlsCollapsed}
+            aria-hidden={controlsCollapsed} inert={controlsCollapsed}>
+          <div className="controls-inner">
+          <div className="topbar-center">
+            <ModelSelect
+              models={models}
+              value={activeChat?.model || defaultModel}
+              disabled={streaming || !hasKey}
+              needsKey={standalone && !hasKey}
+              onChange={(id) => updateActive({ model: id })}
+            />
+            <div className="chat-tools">
+              <div className="action-pair instruction-action">
+                <button
+                  ref={instructionsButton}
+                  type="button"
+                  className={`btn btn-ghost ${showSystem ? "active" : ""}`}
+                  aria-label={instructionsOn ? `Instructions: ${presetLabel}` : "Instructions"}
+                  title={instructionsOn ? presetLabel : undefined}
+                  aria-expanded={showSystem}
+                  aria-controls="instructions" aria-haspopup="dialog"
+                  onClick={() => showSystem ? closeInstructions() : setShowSystem(true)}
+                >
+                  {instructionsOn ? (
+                    <span className="instruction-label">Instructions: <span>{preset?.name ?? "Custom"}</span></span>
+                  ) : "Instructions"}
+                </button>
+                <InfoTip label="Instructions" text="Optional standing rules the model follows for this whole chat." />
+              </div>
+              <div className="action-pair">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  aria-label="Save chat as Markdown"
+                  disabled={!activeChat?.messages.length}
+                  onClick={() => activeChat && downloadChatMarkdown(activeChat)}
+                >
+                  Save chat
+                </button>
+                <InfoTip label="Save chat" text="Download this conversation as a Markdown file." />
+              </div>
+            </div>
+          </div>
+
+          <div className="topbar-stats">
+            <BalanceBadge usd={balance.usd} diem={balance.diem} needsKey={standalone && !hasKey} />
+            <CostBadge
+              lastReplyUsd={activeChat?.lastReplyUsd ?? null}
+              chatUsd={activeChat?.spentUsd || 0}
+              allTimeUsd={totalUsd}
+              hasReply={Boolean(activeChat?.messages.some((message) => message.role === "assistant"))}
+            />
+          </div>
+          </div>
           </div>
         </header>
 

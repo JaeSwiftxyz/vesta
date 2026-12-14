@@ -63,6 +63,7 @@ export function GetStarted({ gear, openSettings, openSafety }: {
       </svg>
       <h1 id="get-started-title">Get started with Vesta</h1>
       <p className="start-tagline">{tagline}</p>
+      {browser && <p className="start-tagline">Use your Venice AI API credits and see what each reply costs.</p>}
       <div className="start-actions">
         <span>Already have a key?</span>
         <button type="button" className="btn btn-ghost" onClick={openSettings}>Open Settings</button>
@@ -89,16 +90,17 @@ export function Safety({ panel }: { panel: RefObject<HTMLDialogElement | null> }
   return <Popup panel={panel} className="trust" label="Is this safe?">
       <h2>Is this safe?</h2>
       <p>Vesta is an independent project and is not made by or affiliated with Venice.ai.</p>
-      <p>GitHub builds and publishes the official app from the same open code you can read at <Link href={repo}>github.com/TheBlockchainGods/vesta</Link>. Nobody uploads the app by hand.</p>
+      <p>GitHub builds the official app from the same open code you can read at <Link href={repo}>github.com/TheBlockchainGods/vesta</Link>.</p>
       {standalone ? <>
-        <p>Your key stays on your device and goes directly to Venice with requests. We never see it, store it or pay for it. Venice charges your account and receives the messages, instructions and images you send.</p>
+        <p>Your key stays on your device and goes directly to Venice with requests. The people who make Vesta never see your key. Venice charges your account and receives the messages, instructions and images you send.</p>
         <p>In a browser, closing the tab normally clears the key unless you choose Remember on this device. Restoring tabs can restore a session. Forget key removes it from this tab and the remembered copy.</p>
         <p>On desktop the key stays in memory until you quit. Remember saves it in Windows Credential Manager or Mac Keychain.</p>
-        <p>The page loads its own files and can only contact Venice. The desktop app makes that connection for you. No trackers, ads, analytics or outside fonts.</p>
+        <p>The page loads its own files and can only contact Venice. The desktop app makes that connection for you.</p>
       </> : <>
         <p>Your key lives in the .env file on your computer. The local helper sends it to Venice with your requests. Venice charges your account and receives the messages, instructions and images you send.</p>
         <p>Your browser talks to the helper on your computer. The helper makes the API requests to Venice.</p>
       </>}
+      <p>All versions bundle their fonts. No trackers, ads or analytics.</p>
       <p>Chats and presets stay on this device. Clearing site or app data can erase them. Save important chats first.</p>
       <p>Downloads include checksums so you can check that your file has not changed.</p>
       <h3>Check it yourself</h3>

@@ -82,7 +82,7 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
       {message.images?.length ? (
         <div className="bubble-images">
           {message.images.map((src, i) => (
-            <img key={i} src={src} alt="Attached" />
+            <img key={i} src={src} alt="Attached" width="96" height="96" loading="lazy" decoding="async" />
           ))}
         </div>
       ) : null}

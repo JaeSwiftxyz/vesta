@@ -2,7 +2,7 @@
   "name": "vesta",
   "private": true,
   "version": "1.0.0",
-  "description": "A private, open source app for Venice AI",
+  "description": "Use your Venice AI API credits in a free, open source app. See estimated reply costs in your browser, on your desktop or from code.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/TheBlockchainGods/vesta.git"
