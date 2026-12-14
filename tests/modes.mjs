@@ -10,7 +10,7 @@ assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"/);
 assert.doesNotMatch(html, /unsafe-inline|unsafe-eval|fonts\.google|<script(?![^>]*(?:src="\/assets\/|type="application\/ld\+json"))/);
 const json = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
 assert.equal(json["@graph"][0].name, "Vesta");
-assert.equal(json["@graph"][1].mainEntity.length, 6);
+assert.equal(json["@graph"][1].mainEntity.length, 14);
 assert.match(readFileSync("dist-browser/robots.txt", "utf8"), /https:\/\/vesta\.theblockchaingods\.com\/sitemap\.xml/);
 assert.match(readFileSync("dist-browser/sitemap.xml", "utf8"), /<loc>https:\/\/vesta\.theblockchaingods\.com\/<\/loc>/);
 for (const folder of ["dist-browser", "dist", "dist-desktop"].filter(folder => existsSync(folder + "/index.html"))) {
