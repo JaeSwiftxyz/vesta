@@ -97,6 +97,9 @@ export function Support() {
             and we both get $10 in API credits.
           </p>
         )}
+        <div className="support-links">
+          <SupportLinks />
+        </div>
       </div>
     </>
   );
@@ -160,26 +163,39 @@ function Wallet({ coin, expanded, onToggle }: {
 
 const { x, linkedin, justG, claudeWar } = support.sites;
 const links = [
-  { href: x, label: "X", description: "Josh Walker on X" },
+  { href: x, label: "X: @TBG_JUST_G", description: "Josh Walker on X" },
   { href: linkedin, label: "LinkedIn", description: "Josh Walker on LinkedIn" },
   { href: justG, label: new URL(justG).hostname },
   { href: claudeWar, label: new URL(claudeWar).hostname },
 ];
 
-export function SupportLinks() {
-  return links.map(({ href, label, description }) => (
+function SupportLink({ href, label, description }: typeof links[number]) {
+  return (
     <a key={href} href={href} target="_blank" rel="noopener noreferrer"
       aria-label={`${description ?? label} (opens in new tab)`}>
       {label}
     </a>
-  ));
+  );
+}
+
+export function SupportLinks({ grouped = false }: { grouped?: boolean }) {
+  if (grouped) {
+    return (
+      <>
+        <span className="credit-link-group">{links.slice(0, 2).map((link) => <SupportLink key={link.href} {...link} />)}</span>
+        <span className="credit-link-group">{links.slice(2).map((link) => <SupportLink key={link.href} {...link} />)}</span>
+      </>
+    );
+  }
+
+  return links.map((link) => <SupportLink key={link.href} {...link} />);
 }
 
 export function Credit() {
   return (
     <footer className="credit">
       <span>Made by <strong>Josh Walker</strong> AKA <strong>JUST G</strong></span>
-      <span className="credit-links"><SupportLinks /></span>
+      <span className="credit-links"><SupportLinks grouped /></span>
     </footer>
   );
 }

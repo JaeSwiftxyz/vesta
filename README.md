@@ -108,7 +108,7 @@ Venice Chat is unofficial. It is not affiliated with or endorsed by Venice.ai.
 
 ## Links
 
-Made by Josh Walker AKA JUST G · [X](https://x.com/TBG_JUST_G) · [LinkedIn](https://linkedin.com/in/joshua-walker-2166103bb) · [theblockchaingods.com](https://theblockchaingods.com) · [claudewar.info](https://claudewar.info)
+Made by Josh Walker AKA JUST G · [X: @TBG_JUST_G](https://x.com/TBG_JUST_G) · [LinkedIn](https://linkedin.com/in/joshua-walker-2166103bb) · [theblockchaingods.com](https://theblockchaingods.com) · [claudewar.info](https://claudewar.info)
 
 ## License
 

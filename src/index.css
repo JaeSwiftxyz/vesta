@@ -1139,7 +1139,7 @@ input[type="range"]:focus-visible {
   text-decoration: none;
 }
 
-.wallet, .support-referral {
+.wallet, .support-referral, .support-links {
   border-top: 1px solid var(--line);
   padding-block: 0.75rem;
   font-size: 0.875rem;
@@ -1194,6 +1194,18 @@ input[type="range"]:focus-visible {
 .support-referral {
   margin: 0;
   line-height: 1.5;
+}
+
+.support-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+}
+
+.support-links a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .help-panel {
@@ -1289,11 +1301,16 @@ input[type="range"]:focus-visible {
   white-space: nowrap;
 }
 
-.credit-links::before, .credit-links a + a::before {
+.credit-links::before, .credit-link-group + .credit-link-group::before, .credit-link-group a + a::before {
   content: "\00b7";
   display: inline-block;
   margin-inline: 0.55em;
   color: var(--text-dim);
+}
+
+.credit-link-group {
+  display: inline-flex;
+  align-items: center;
 }
 
 @keyframes fade-up {
@@ -1460,7 +1477,7 @@ input[type="range"]:focus-visible {
     font-size: clamp(0.7rem, 3.45vw, 0.84rem);
   }
 
-  .credit-links a + a::before {
+  .credit-link-group + .credit-link-group::before, .credit-link-group a + a::before {
     margin-inline: 0.35em;
   }
 
@@ -1563,6 +1580,17 @@ input[type="range"]:focus-visible {
   .system-wrap > .btn-primary {
     margin-top: 0.5rem;
     padding-block: 0.45rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .credit-links {
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+
+  .credit-link-group + .credit-link-group::before {
+    display: none;
   }
 }
 
