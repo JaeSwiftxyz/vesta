@@ -24,7 +24,7 @@ export function CostBadge({
     <div className="cost-badge">
       <div className="stat-heading">
         <span>Estimated cost</span>
-        <InfoTip label="Estimated cost" stat text="Estimates based on Venice's listed model prices. Last reply is your most recent answer, This chat is this conversation, All time is everything saved on this device. Unknown means Vesta could not find a price for the model that replied. Your exact charges are on your Venice account." />
+        <InfoTip label="Estimated cost" stat text="Estimates include model usage and confirmed searches at about $0.01 each. Totals exclude unconfirmed fees and unpriced usage. Last reply is your most recent answer, This chat is this conversation, All time is everything saved on this device. Unknown means Vesta could not find a price for the model that replied. Your exact charges are on your Venice account." />
       </div>
       <CostLine label="Last reply" value={last} />
       <CostLine label="This chat" value={formatUsd(chatUsd)} />

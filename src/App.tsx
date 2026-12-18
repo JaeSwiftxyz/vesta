@@ -9,7 +9,8 @@ import { Composer } from "./components/Composer";
 import { CostBadge } from "./components/CostBadge";
 import { Help } from "./components/Help";
 import { InfoTip } from "./components/InfoTip";
-import { ModelSelect } from "./components/ModelSelect";
+import { effectiveWeb } from "./lib/promptIntent";
+import { deepEffort } from "./lib/chatRequest";
 import { PresetBar } from "./components/PresetBar";
 import { openPopup, Popup } from "./components/Popup";
 import { Sidebar } from "./components/Sidebar";
@@ -19,18 +20,16 @@ import { useChats } from "./hooks/useChats";
 import { useStreamChat } from "./hooks/useStreamChat";
 import { downloadChatMarkdown } from "./lib/exportChat";
 import { conversationKey, estimateConversationTokens } from "./lib/tokens";
-import { formatBalanceAmount, formatUsd } from "./lib/pricing";
+import { formatBalanceAmount } from "./lib/pricing";
 import { AUTO_MODEL_ID, chooseAutoModel, isAutoSentinelSafe } from "./lib/autoRouter";
-import { ceilingVerdict, estimateRequestCostUsd, totalImageCount } from "./lib/priceCeiling";
-import type { AutoIntent, CeilingVerdict, ChatSession, PriceCeilingSettings, ReplyUsage, VeniceModel } from "./types";
+import type { AutoIntent, ChatMessage, ChatSession, PriceCeilingSettings, ReplyUsage, VeniceModel } from "./types";
 
-const FALLBACK_DEFAULT = "deepseek-v4-1-flash-1017-uncensored";
 const CONTROLS_PREFERENCE = "venice-chat-controls-collapsed";
 const COMPACT_CONTROLS = "(max-width: 768px)";
 // New storage key for Phase 1's optional price ceiling. Does not reuse or
 // rename any existing key.
 const PRICE_CEILING_PREFERENCE = "venice-chat-price-ceiling";
-const DEFAULT_AUTO_INTENT: AutoIntent = { needsCodeOrReasoning: false, lessRestrictive: false };
+const DEFAULT_AUTO_INTENT: AutoIntent = { needsCodeOrReasoning: false };
 const DEFAULT_PRICE_CEILING: PriceCeilingSettings = { enabled: false, maxUsd: 0 };
 
 function readControlsPreference() {
@@ -53,21 +52,9 @@ function readPriceCeilingPreference(): PriceCeilingSettings {
   }
 }
 
-// Plain English explanation shown in the banner when the price ceiling
-// stops a message from sending. Estimates stay clearly separate from
-// Venice's own exact charges, per the Phase 1 cost badge wording.
-function describeCeilingBlock(verdict: CeilingVerdict, autoSelected: boolean): string {
-  if (verdict.ok) return "";
-  if (verdict.kind === "unknown-pricing") {
-    const subject = autoSelected ? "the model Auto would use" : "this model";
-    return `This message was not sent. Vesta could not find a price for ${subject}, so it cannot check your price ceiling. Turn off the price ceiling, or pick a specific model instead.`;
-  }
-  return `This message was not sent. Its estimated cost is about ${formatUsd(verdict.estimatedUsd)}, which is more than your price ceiling of ${formatUsd(verdict.ceilingUsd)}. Raise the price ceiling, write a shorter message, remove an image, or pick a cheaper model.`;
-}
-
 export default function App() {
   const [models, setModels] = useState<VeniceModel[]>([]);
-  const [defaultModel, setDefaultModel] = useState(FALLBACK_DEFAULT);
+  const defaultModel = AUTO_MODEL_ID;
   const [bootError, setBootError] = useState<string | null>(null);
   const [hasKey, setHasKey] = useState<boolean | null>(standalone ? null : true);
   const [remembered, setRemembered] = useState(false);
@@ -75,7 +62,6 @@ export default function App() {
   const [credentialError, setCredentialError] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const settings = useRef<HTMLDialogElement>(null);
-  const settingsGear = useRef<SVGSVGElement>(null);
   const safety = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState("");
   const pendingDraft = useRef<{ chatId: string; confirmed: boolean } | null>(null);
@@ -126,7 +112,7 @@ export default function App() {
     maybeAutoTitle,
   } = useChats(defaultModel);
 
-  const { streaming, error, setError, send, retry, stop } = useStreamChat();
+  const { streaming, error, setError, send, retry, stop, thoughts } = useStreamChat();
   const balance = useBalance(balanceTick, !standalone || hasKey === true);
   const { totalUsd, addSpend } = useSpend();
   const { presets, savePreset, deletePreset } = usePresets();
@@ -225,7 +211,7 @@ export default function App() {
         const data = await fetchModels();
         if (cancelled) return;
         setModels(data.models);
-        setDefaultModel(data.defaultModel || FALLBACK_DEFAULT);
+        if (!isAutoSentinelSafe(data.models)) setError("Auto is unavailable because a model uses that name. Choose a specific model.");
         setBootError(null);
       } catch (err) {
         if (cancelled) return;
@@ -278,6 +264,34 @@ export default function App() {
     setBalanceTick((n) => n + 1);
   }
 
+  const intent = activeChat?.autoIntent ?? DEFAULT_AUTO_INTENT;
+
+  const deep = intent.needsCodeOrReasoning;
+
+  function prepare(history: ChatMessage[], draftText: string, pendingImageCount: number, manualId?: string) {
+    if (!activeChat) return;
+    if (manualId && deep && !deepEffort(models.find(m => m.id === manualId))) {
+      setError("This model does not offer extra thinking time. Turn Deep off or choose another model.");
+      return;
+    }
+    const web = effectiveWeb(intent.web ?? "auto", draftText);
+    const systemPrompt = manualId ? activeChat.systemPrompt : [
+      activeChat.systemPrompt,
+      "Keep simple answers brief. When useful, organize comparisons, steps, targets or multi-part answers with clear headings and Markdown tables.",
+    ].filter(Boolean).join("\n\n");
+    const route = chooseAutoModel(models, {
+      ...intent, web, manualId, messages: history, draftText, pendingImageCount,
+      systemPrompt,
+      maxTokens: manualId ? activeChat.maxTokens : null,
+      ceiling: priceCeiling.enabled ? priceCeiling.maxUsd : undefined,
+    });
+    if (!route.modelId) {
+      setError(route.reason);
+      return;
+    }
+    return { auto: !manualId, candidates: route.candidates, web, deep, systemPrompt };
+  }
+
   function sendMessage(text: string, newImages: string[], opener?: HTMLElement) {
     if (!activeChat) return false;
     if (standalone && !hasKey) {
@@ -286,50 +300,15 @@ export default function App() {
       return false;
     }
 
-    let resolvedModelId: string;
-    if (autoSelected) {
-      const imageCount = totalImageCount(activeChat.messages, newImages.length);
-      const route = chooseAutoModel(models, {
-        imageCount,
-        needsCodeOrReasoning: Boolean(activeChat.autoIntent?.needsCodeOrReasoning),
-        lessRestrictive: Boolean(activeChat.autoIntent?.lessRestrictive),
-      });
-      if (!route.modelId) {
-        setError(route.reason);
-        return false;
-      }
-      resolvedModelId = route.modelId;
-    } else {
-      const model = selectedModel ?? (standalone ? models.find((item) => item.id === defaultModel) : null);
-      resolvedModelId = standalone && model ? model.id : activeChat.model || defaultModel;
-    }
-
-    if (priceCeiling.enabled) {
-      const resolvedModel = models.find((item) => item.id === resolvedModelId) || null;
-      const estimate = estimateRequestCostUsd(
-        {
-          systemPrompt: activeChat.systemPrompt,
-          messages: activeChat.messages,
-          draftText: text,
-          pendingImageCount: newImages.length,
-          maxTokens: activeChat.maxTokens ?? null,
-        },
-        resolvedModel
-      );
-      const verdict = ceilingVerdict(estimate, priceCeiling.maxUsd);
-      if (!verdict.ok) {
-        setError(describeCeilingBlock(verdict, autoSelected));
-        return false;
-      }
-    }
+    const plan = prepare(activeChat.messages, text, newImages.length, autoSelected ? undefined : activeChat.model);
+    if (!plan) return false;
 
     pendingDraft.current = null;
     setDraft("");
     setImages([]);
     maybeAutoTitle(text);
     void send({
-      model: resolvedModelId,
-      systemPrompt: activeChat.systemPrompt,
+      ...plan,
       history: activeChat.messages,
       userText: text,
       images: newImages,
@@ -343,7 +322,7 @@ export default function App() {
     return true;
   }
 
-  const sendSavedDraft = useEffectEvent(() => sendMessage(draft.trim(), images));
+  const sendSavedDraft = useEffectEvent(() => sendMessage(draft.trim() || "What do you see in this image?", images));
   useEffect(() => {
     const pending = pendingDraft.current;
     if (!pending) return;
@@ -361,7 +340,7 @@ export default function App() {
         activeId={activeId}
         drawer={sidebar}
         onSelect={setActiveId}
-        onNew={() => createChat(selectedModel?.id || defaultModel)}
+        onNew={() => createChat(defaultModel)}
         onRename={renameChat}
         onDelete={deleteChat}
       />
@@ -398,7 +377,7 @@ export default function App() {
             {standalone && <>
               <button className={`btn btn-ghost header-action${needsKey ? " settings-highlight" : ""}`}
                 type="button" aria-label="Settings" aria-haspopup="dialog" onClick={onSettingsClick}>
-                <svg ref={settingsGear} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
                   <path d="M10 3h4l.7 2.5 2 .9 2.3-1.2 2 3.5-1.8 1.8v2.9l1.8 1.8-2 3.5-2.3-1.2-2 .9L14 21h-4l-.7-2.6-2-.9L5 18.7l-2-3.5 1.8-1.8v-2.9L3 8.7l2-3.5 2.3 1.2 2-.9L10 3Z" />
                   <circle cx="12" cy="12" r="3" />
                 </svg>
@@ -421,13 +400,6 @@ export default function App() {
             aria-hidden={controlsCollapsed} inert={controlsCollapsed}>
           <div className="controls-inner">
           <div className="topbar-center">
-            <ModelSelect
-              models={models}
-              value={activeChat?.model || defaultModel}
-              disabled={streaming || !hasKey}
-              needsKey={standalone && !hasKey}
-              onChange={(id) => updateActive({ model: id })}
-            />
             <div className="chat-tools">
               <div className="action-pair instruction-action">
                 <button
@@ -508,9 +480,11 @@ export default function App() {
               onClose={closeInstructions}
             />
           )}
-          <ChatWindow
+          <ChatWindow key={activeChat?.id}
+            thoughts={thoughts}
+            onFollowUp={hasKey && ready && !error && !draft && !images.length ? text => sendMessage(text, []) : undefined}
             messages={activeChat?.messages || []}
-            empty={needsKey ? <GetStarted gear={settingsGear} openSettings={onSettingsClick} openSafety={openSafety} /> : undefined}
+            empty={needsKey ? <GetStarted openSettings={onSettingsClick} openSafety={openSafety} /> : undefined}
             streaming={streaming}
             models={hasKey && ready ? models : []}
             onRetry={(modelId) => {
@@ -520,9 +494,11 @@ export default function App() {
               while (end > 0 && shown[end - 1].role === "assistant") end -= 1;
               const history = shown.slice(0, end);
               if (!history.length || history[history.length - 1].role !== "user") return;
+              const last = history[history.length - 1];
+              const plan = prepare(history.slice(0, -1), last.content, last.images?.length ?? 0, modelId);
+              if (!plan) return;
               void retry({
-                model: modelId,
-                systemPrompt: activeChat.systemPrompt,
+                ...plan,
                 shown,
                 history,
                 temperature: activeChat.temperature ?? 0.7,
@@ -548,7 +524,10 @@ export default function App() {
           images={images}
           onImagesChange={setImages}
           isAuto={autoSelected}
-          autoIntent={activeChat?.autoIntent ?? DEFAULT_AUTO_INTENT}
+          models={models}
+          modelId={activeChat?.model || defaultModel}
+          onModel={(model) => updateActive({ model })}
+          autoIntent={intent}
           onAutoIntent={(intent) => updateActive({ autoIntent: intent })}
           priceCeiling={priceCeiling}
           onPriceCeiling={updatePriceCeiling}
@@ -561,6 +540,7 @@ export default function App() {
           onStop={stop}
           onSend={sendMessage}
         />
+        <div className="welcome-space" aria-hidden="true" />
         <Credit openSettings={onSettingsClick} openSafety={openSafety} />
       </main>
     </div>

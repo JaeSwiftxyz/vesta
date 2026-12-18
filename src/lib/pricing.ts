@@ -1,13 +1,15 @@
+import { usableRates } from "./searchCost";
 import type { ModelPricing } from "../types";
 
 export function replyCostUsd(
   promptTokens: number,
   completionTokens: number,
   pricing?: ModelPricing | null
-): number {
-  if (!pricing) return 0;
+): number | null {
+  if (!pricing) return null;
   const extended = pricing.extended;
   const useExtended = Boolean(extended && promptTokens > extended.contextTokenThreshold);
+  if (!usableRates(useExtended ? extended : pricing)) return null;
   const inputRate = useExtended ? extended!.inputPerMillionUsd : pricing.inputPerMillionUsd;
   const outputRate = useExtended ? extended!.outputPerMillionUsd : pricing.outputPerMillionUsd;
   return (promptTokens / 1_000_000) * (inputRate || 0) + (completionTokens / 1_000_000) * (outputRate || 0);
@@ -27,8 +29,10 @@ export function formatUsdOrUnknown(amount: number, unknown?: boolean): string {
   return unknown ? "Unknown" : formatUsd(amount);
 }
 
-export function formatRate(amount: number): string {
-  if (!Number.isFinite(amount) || amount <= 0) return "$0";
+export function formatRate(amount: number | null): string {
+  if (amount == null || !Number.isFinite(amount)) return "Price unavailable";
+  if (amount <= 0) return "$0";
+  if (amount < 0.0001) return "$" + String(amount);
   const fixed = amount.toFixed(4).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
   if (!fixed.includes(".")) return `$${fixed}.00`;
   const [whole, fraction] = fixed.split(".");

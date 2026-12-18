@@ -45,7 +45,7 @@ export function useChats(defaultModel: string) {
         setActiveId(store.activeId || store.chats[0].id);
       } else {
         const first = blankChat(
-          defaultModelRef.current || "deepseek-v4-1-flash-1017-uncensored"
+          defaultModelRef.current
         );
         setChats([first]);
         setActiveId(first.id);
@@ -145,7 +145,7 @@ export function useChats(defaultModel: string) {
           spentUsd: (c.spentUsd || 0) + delta.costUsd,
           lastReplyUsd: delta.costUsd,
           lastReplyCostUnknown: delta.costUnknown,
-          meterTokens: delta.promptTokens + delta.completionTokens,
+          meterTokens: delta.promptTokens + delta.completionTokens || undefined,
           meterKey: conversationKey(c.systemPrompt, messages),
           updatedAt: Date.now(),
         };

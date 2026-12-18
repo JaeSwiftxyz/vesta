@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import type { AutoIntent, PriceCeilingSettings } from "../types";
+import { ModelSelect } from "./ModelSelect";
+import { AdvancedDrawer } from "./AdvancedDrawer";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import type { AutoIntent, PriceCeilingSettings, VeniceModel, WebMode } from "../types";
 import { InfoTip } from "./InfoTip";
 
 export function Composer({
+  models, modelId, onModel,
   disabled,
   streaming,
   supportsVision,
@@ -24,6 +27,7 @@ export function Composer({
   onTemperature,
   onMaxTokens,
 }: {
+  models: VeniceModel[]; modelId: string; onModel: (id: string) => void;
   disabled?: boolean;
   streaming: boolean;
   supportsVision: boolean;
@@ -65,7 +69,7 @@ export function Composer({
     if (!supportsVision && images.length) onImagesChange([]);
   }, [supportsVision]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "0px";
@@ -87,16 +91,38 @@ export function Composer({
     });
   }
 
+  const origin = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const bar = textareaRef.current?.parentElement;
+    const from = origin.current;
+    origin.current = undefined;
+    if (bar && from != null && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const offset = from - bar.getBoundingClientRect().top;
+      if (offset < -1) bar.animate([{ transform: "translateY(" + offset + "px)" }, { transform: "none" }],
+        { duration: 300, easing: "cubic-bezier(.22,.75,.25,1)" });
+    }
+  }, [streaming]);
+
   function submit(opener: HTMLElement) {
     const trimmed = text.trim();
     if (!trimmed && !images.length) return;
     if (disabled || streaming) return;
-    if (onSend(trimmed || "What do you see in this image?", images, opener)) onImagesChange([]);
+    const welcome = opener.closest(".main")?.querySelector(".empty-state");
+    const start = welcome ? textareaRef.current?.parentElement?.getBoundingClientRect().top : undefined;
+    if (onSend(trimmed || "What do you see in this image?", images, opener)) {
+      origin.current = start;
+      onImagesChange([]);
+    }
   }
 
-  const imageTip = isAuto
-    ? "Attach up to 4 images. Auto will pick a model that can read images."
-    : "Attach up to 4 images. Only works with vision models.";
+  const web = autoIntent.web ?? "auto";
+  const nextWeb: Record<WebMode, WebMode> = { auto: "on", on: "off", off: "auto" };
+  const webTip = {
+    auto: "Venice searches the web only when your question needs current information. Each search costs about $0.01 on top of normal message costs.",
+    on: "Ask Venice to search the web for this message. Each search costs about $0.01 on top of normal message costs.",
+    off: "Venice will not search the web or open links in your message.",
+  };
+  const change = (patch: Partial<AutoIntent>) => onAutoIntent({ ...autoIntent, ...patch });
 
   return (
     <div
@@ -120,124 +146,9 @@ export function Composer({
         </p>
       )}
 
-      <div className="advanced">
-        <button
-          type="button"
-          className={`btn btn-ghost tiny ${advancedOpen ? "active" : ""}`}
-          aria-expanded={advancedOpen}
-          onClick={() => setAdvancedOpen((open) => !open)}
-        >
-          Advanced
-        </button>
-        {advancedOpen && (
-          <div className="advanced-panel">
-            <label className="slider-row">
-              <span className="field-label">Temperature</span>
-              <input
-                type="range"
-                min={0}
-                max={2}
-                step={0.1}
-                value={temperature}
-                aria-label="Temperature"
-                onChange={(e) => onTemperature(Number(e.target.value))}
-              />
-              <span className="cost-value">{temperature.toFixed(1)}</span>
-            </label>
-            <label className="slider-row">
-              <span className="field-label">Max tokens</span>
-              <input
-                className="text-input narrow"
-                type="number"
-                min={1}
-                step={1}
-                inputMode="numeric"
-                placeholder="Model default"
-                aria-label="Max tokens"
-                value={maxTokens ?? ""}
-                onChange={(e) => {
-                  const raw = e.target.value.trim();
-                  if (!raw) {
-                    onMaxTokens(null);
-                    return;
-                  }
-                  const next = Number(raw);
-                  if (Number.isInteger(next) && next > 0) onMaxTokens(next);
-                }}
-              />
-            </label>
-
-            {isAuto && (
-              <div className="auto-options" role="group" aria-label="Auto options">
-                <div className="auto-option-row">
-                  <label className="auto-toggle">
-                    <input
-                      type="checkbox"
-                      checked={autoIntent.needsCodeOrReasoning}
-                      onChange={(e) => onAutoIntent({ ...autoIntent, needsCodeOrReasoning: e.target.checked })}
-                    />
-                    Code or reasoning
-                  </label>
-                  <InfoTip
-                    label="Code or reasoning"
-                    text="Off by default. When on, Auto prefers a private model built for code or step by step reasoning."
-                  />
-                </div>
-                <div className="auto-option-row">
-                  <label className="auto-toggle">
-                    <input
-                      type="checkbox"
-                      checked={autoIntent.lessRestrictive}
-                      onChange={(e) => onAutoIntent({ ...autoIntent, lessRestrictive: e.target.checked })}
-                    />
-                    Less restrictive
-                  </label>
-                  <InfoTip
-                    label="Less restrictive"
-                    text="Off by default. When on, Auto prefers one of Venice's uncensored models."
-                  />
-                </div>
-              </div>
-            )}
-
-            <div className="ceiling-row">
-              <label className="auto-toggle">
-                <input
-                  type="checkbox"
-                  checked={priceCeiling.enabled}
-                  onChange={(e) => onPriceCeiling({ ...priceCeiling, enabled: e.target.checked })}
-                />
-                Set a price ceiling
-              </label>
-              {priceCeiling.enabled && (
-                <label className="ceiling-amount">
-                  <span className="field-label">Most I want this message to cost</span>
-                  <span className="ceiling-input-wrap">
-                    <span aria-hidden="true">$</span>
-                    <input
-                      className="text-input narrow"
-                      type="number"
-                      min={0}
-                      step={0.01}
-                      inputMode="decimal"
-                      aria-label="Price ceiling in US dollars"
-                      value={priceCeiling.maxUsd || ""}
-                      onChange={(e) => {
-                        const next = Number(e.target.value);
-                        onPriceCeiling({ ...priceCeiling, maxUsd: Number.isFinite(next) && next >= 0 ? next : 0 });
-                      }}
-                    />
-                  </span>
-                </label>
-              )}
-              <InfoTip
-                label="Price ceiling"
-                text="Optional. Stop a message from sending if it is likely to cost more than this amount. Off by default. This is an estimate before sending, not your exact Venice charge."
-              />
-            </div>
-          </div>
-        )}
-      </div>
+      {advancedOpen && <AdvancedDrawer auto={isAuto} intent={autoIntent} change={onAutoIntent}
+        ceiling={priceCeiling} setCeiling={onPriceCeiling} temperature={temperature} maxTokens={maxTokens}
+        onTemperature={onTemperature} onMaxTokens={onMaxTokens} />}
 
       {supportsVision && images.length > 0 && (
         <div className="composer-previews">
@@ -258,33 +169,6 @@ export function Composer({
       )}
 
       <div className="composer-bar">
-        {supportsVision && (
-          <>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              onChange={(e) => {
-                if (e.target.files) readFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
-            <div className="action-pair">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={disabled || streaming}
-                onClick={() => fileRef.current?.click()}
-              >
-                Image
-              </button>
-              <InfoTip label="Image" text={imageTip} />
-            </div>
-          </>
-        )}
-
         <textarea
           ref={textareaRef}
           value={text}
@@ -300,20 +184,39 @@ export function Composer({
           }}
         />
 
-        {streaming ? (
-          <button type="button" className="btn btn-danger" onClick={onStop}>
-            Stop
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={disabled || (!text.trim() && !images.length)}
-            onClick={(event) => submit(event.currentTarget)}
-          >
-            Send
-          </button>
-        )}
+        <div className="composer-actions">
+          <ModelSelect models={models} value={modelId} onChange={onModel} disabled={!!disabled || streaming} />
+          <div className="pill">
+            <button type="button" onClick={() => change({ web: nextWeb[web] })}>Web: {web[0].toUpperCase() + web.slice(1)}</button>
+            <InfoTip label="Web" text={webTip[web]} />
+          </div>
+          <div className="pill">
+            <button type="button" aria-pressed={autoIntent.needsCodeOrReasoning}
+              onClick={() => change({ needsCodeOrReasoning: !autoIntent.needsCodeOrReasoning })}>Deep</button>
+            <InfoTip label="Deep" text="Give difficult questions more thinking time. Auto will favor stronger reasoning models. Replies may take longer and cost more." />
+          </div>
+          {supportsVision && <div className="pill">
+            <input type="file" ref={fileRef} accept="image/*" multiple hidden onChange={e => {
+              if (e.target.files) readFiles(e.target.files);
+              e.target.value = "";
+            }} />
+            <button type="button" disabled={disabled || streaming} onClick={() => fileRef.current?.click()}>Image</button>
+            <InfoTip label="Image" text="Attach up to 4 images for the model to read. Auto will choose a model that can understand them." />
+          </div>}
+          <div className="pill">
+            <button type="button" aria-expanded={advancedOpen} aria-controls="advanced"
+              onClick={() => setAdvancedOpen(!advancedOpen)}>Advanced</button>
+            <InfoTip label="Advanced" text="Adjust privacy, spending limits and how a selected model writes its replies." />
+          </div>
+          <div className="submit-pair">
+            <InfoTip label={streaming ? "Stop" : "Send"} text={streaming
+              ? "Stop the current reply. Venice may still charge for work already completed."
+              : "Send your message and any attached images to Venice."} />
+            {streaming ? <button type="button" className="btn btn-danger" onClick={onStop}>Stop</button> :
+              <button type="button" className="btn btn-primary" disabled={disabled || (!text.trim() && !images.length)}
+                onClick={e => submit(e.currentTarget)}>Send</button>}
+          </div>
+        </div>
       </div>
     </div>
   );

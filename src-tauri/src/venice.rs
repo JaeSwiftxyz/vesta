@@ -13,7 +13,7 @@ async fn request(account: &Account, path: &str, body: Option<Value>) -> Result<R
         None => client.get(url),
     };
     let response = req.bearer_auth(account.token()?.as_str()).send().await.map_err(|_| 503u16)?;
-    if !response.status().is_success() {
+    if path != "chat/completions" && !response.status().is_success() {
         return Err(response.status().as_u16());
     }
     Ok(response)
@@ -40,16 +40,26 @@ pub async fn balance(state: State<'_, Account>) -> Result<Value, u16> {
 }
 
 #[tauri::command]
-pub async fn chat(state: State<'_, Account>, payload: Value, output: Channel<Vec<u8>>) -> Result<(), u16> {
+pub async fn chat(state: State<'_, Account>, payload: Value, output: Channel<Vec<u8>>) -> Result<(), Value> {
     let mut cancel = state.cancel.subscribe();
     tokio::select! {
-        _ = cancel.changed() => Err(499),
+        _ = cancel.changed() => Err(Value::from(499)),
         result = async {
             let mut response = request(&state, "chat/completions", Some(payload)).await?;
+            if !response.status().is_success() {
+                let status = response.status().as_u16();
+                if let Ok(body) = response.json::<Value>().await {
+                    let code = body.pointer("/error/code").or(body.get("code")).or(body.get("error"));
+                    if matches!(code.and_then(Value::as_str), Some("PRO_ONLY_MODEL" | "MODEL_REQUIRES_PRO" | "MODEL_NOT_IN_PLAN")) {
+                        return Err(serde_json::json!({"code": "PRO_ONLY_MODEL"}));
+                    }
+                }
+                return Err(status.into());
+            }
             while let Some(chunk) = response.chunk().await.map_err(|_| 502u16)? {
                 output.send(chunk.to_vec()).map_err(|_| 499u16)?;
             }
-            output.send(Vec::new()).map_err(|_| 499u16)
+            output.send(Vec::new()).map_err(|_| Value::from(499))
         } => result,
     }
 }

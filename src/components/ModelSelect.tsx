@@ -1,63 +1,82 @@
+import { useRef, useState } from "react";
 import { AUTO_MODEL_ID, isAutoSentinelSafe } from "../lib/autoRouter";
-import { modelOptionLabel } from "../lib/modelLabel";
+import { modelDetails } from "../lib/modelLabel";
 import type { VeniceModel } from "../types";
 import { InfoTip } from "./InfoTip";
 
-export function ModelSelect({
-  models,
-  value,
-  onChange,
-  disabled,
-  needsKey,
-}: {
+const filters = ["All", "Private", "Uncensored", "Vision"];
+
+export function ModelSelect({ models, value, onChange, disabled }: {
   models: VeniceModel[];
   value: string;
   onChange: (id: string) => void;
-  disabled?: boolean;
-  needsKey: boolean;
+  disabled: boolean;
 }) {
-  const pinned = models.filter((model) => model.uncensored);
-  const rest = models.filter((model) => !model.uncensored);
-  const current = models.find((model) => model.id === value);
-  const autoAvailable = models.length > 0 && isAutoSentinelSafe(models);
-  const autoSelected = value === AUTO_MODEL_ID;
+  const [filter, setFilter] = useState("All");
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const auto = value === AUTO_MODEL_ID && isAutoSentinelSafe(models);
+  const label = auto ? "Auto" : models.find(m => m.id === value)?.name || value;
+  const results = models.filter(m => {
+    if (filter === "Private" && m.privacy !== "private") return false;
+    if (filter === "Uncensored" && !m.uncensored) return false;
+    if (filter === "Vision" && !m.supportsVision) return false;
+    return (m.name + " " + m.id).toLowerCase().includes(search.trim().toLowerCase());
+  });
 
-  return (
-    <label className="field-inline">
-      <span className="field-label">Model</span>
-      <select
-        className={`model-select${needsKey ? " needs-key" : ""}`}
-        aria-label="Model"
-        value={value}
-        title={needsKey ? undefined : autoSelected ? "Auto picks the best model for you" : current ? modelOptionLabel(current) : value}
-        disabled={disabled || !models.length}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {!models.length && <option value={value || ""}>{needsKey ? "Connect your key to see this" : "Loading models…"}</option>}
-        {models.length > 0 && value && value !== AUTO_MODEL_ID && !current && <option value={value}>{value}</option>}
-        {autoAvailable && <option value={AUTO_MODEL_ID}>Auto (picks the best model for you)</option>}
-        <ModelGroup label="Uncensored" models={pinned} />
-        <ModelGroup label="Other models" models={rest} />
-      </select>
-      {autoSelected && (
-        <InfoTip
-          label="Auto"
-          text="Auto picks a Venice private-tier model based on your request. You can still pick a specific model instead."
-        />
-      )}
-    </label>
-  );
-}
+  function select(id: string) {
+    panel.current?.hidePopover();
+    trigger.current?.focus();
+    onChange(id);
+  }
 
-function ModelGroup({ label, models }: { label: string; models: VeniceModel[] }) {
-  if (!models.length) return null;
-  return (
-    <optgroup label={label}>
-      {models.map((model) => (
-        <option key={model.id} value={model.id}>
-          {modelOptionLabel(model)}
-        </option>
-      ))}
-    </optgroup>
-  );
+  return <div className="pill model-pill">
+    <button type="button" ref={trigger} disabled={disabled || !models.length} title={label}
+      aria-haspopup="dialog" aria-expanded={open} popoverTarget="model-picker">
+      <span>{label}</span><span aria-hidden="true">⌄</span>
+    </button>
+    <InfoTip label={auto ? "Auto" : "Model"} text={auto
+      ? "Vesta chooses a model for your message based on what you need, how well the model fits and what it costs. Auto can use Private and Anonymized models."
+      : "You chose this model. Open the model picker to choose another one or switch back to Auto."} />
+    <div ref={panel} id="model-picker" popover="auto" role="dialog" aria-label="Choose a model"
+      onToggle={event => {
+        const visible = event.newState === "open";
+        setOpen(visible);
+        if (visible) panel.current?.querySelector("input")?.focus({ preventScroll: true });
+        else { setSearch(""); setFilter("All"); }
+      }}
+      onKeyDown={event => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          panel.current?.hidePopover();
+          trigger.current?.focus();
+        }
+        if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+        event.preventDefault();
+        const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(".model-row"));
+        const index = rows.indexOf(document.activeElement as HTMLButtonElement);
+        rows[(index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus();
+      }}>
+      <strong>Choose a model</strong>
+      {isAutoSentinelSafe(models) && <button className="model-row" aria-pressed={auto} onClick={() => select(AUTO_MODEL_ID)}>
+        Auto<small>Choose the best fit for this message</small>
+      </button>}
+      <div className="filters">{filters.map(name =>
+        <button key={name} aria-pressed={filter === name} onClick={() => setFilter(name)}>{name}</button>)}</div>
+      <input className="search-input" type="search" aria-label="Search models" placeholder="Search models"
+        value={search} onChange={e => setSearch(e.target.value)} />
+      <strong>More models</strong>
+      <small>Prices in US dollars per 1 million tokens</small>
+      <div className="model-results" key={filter + search}>
+        {!results.length && <p>No models match your search.</p>}
+        {results.map(m => <button key={m.id} className="model-row" aria-pressed={m.id === value} onClick={() => select(m.id)}>
+          <span className="privacy">{m.privacy === "private" ? "Private" : m.privacy === "anonymized" ? "Anonymized" : "Privacy unknown"}</span>
+          {m.name || m.id}{m.name && m.name.toLowerCase() !== m.id.toLowerCase() && <small>{m.id}</small>}
+          <small>{modelDetails(m)}</small>
+        </button>)}
+      </div>
+    </div>
+  </div>;
 }

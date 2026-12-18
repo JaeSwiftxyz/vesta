@@ -14,7 +14,7 @@ export function downloadChatMarkdown(chat: ChatSession): void {
   lines.push(
     "## Costs",
     "",
-    `Last reply: ${chat.lastReplyUsd == null ? "none yet" : formatUsd(chat.lastReplyUsd)}`,
+    `Last reply: ${chat.lastReplyUsd == null ? "none yet" : chat.lastReplyCostUnknown ? "Unknown" : formatUsd(chat.lastReplyUsd)}`,
     `This chat: ${formatUsd(chat.spentUsd || 0)}`,
     ""
   );

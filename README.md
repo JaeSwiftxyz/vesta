@@ -176,6 +176,14 @@ No pressure to tip. Even $1 helps, but a free [GitHub star](https://github.com/T
 
 Crypto addresses are in Support inside the app. Check that the coin and network match before you send a tip.
 
+## Auto and chat controls
+
+New chats start in Auto. Use the model button below the message to pick a model or filter by privacy, vision and uncensored options. Auto uses the Venice model list and local rules to weigh task fit, context, privacy and estimated cost. It favors Private models on ties. Anonymized models can use outside providers. Private only in Advanced limits Auto to Venice's Private tier, which may include partner servers. A manual choice is separate.
+
+Web Auto lets Venice decide when to search. Web On requests a search. Both allow Venice to read links in your message. Web Off disables search and link reading. The price ceiling allows about $0.01 for a possible search. Reply estimates include confirmed search fees. Unconfirmed fees may change your total.
+
+Deep favors reasoning and asks for extra effort when available. Expand the thinking panel to see details supplied by the model during this session. Copy and saved chat exports contain the answer without those details. Auto may try up to two other eligible models if your plan excludes its first choice.
+
 ## FAQ
 
 ### Is it free?
@@ -196,7 +204,7 @@ Browser and desktop: open Settings, then click Forget key. Run from code: clear 
 
 ### Does it send my chats anywhere?
 
-Yes, to Venice only. Venice needs your messages to write each reply. Vesta is a private AI chat in that your chat history stays only on your own device and is not uploaded anywhere else.
+Vesta sends the conversation to Venice for each reply. Anonymized models can use other providers. Web search and link reading can involve outside services. Use Private only in Auto and set Web to Off to limit sharing. Vesta saves chat history on your device.
 
 ### Can I use it on my phone?
 

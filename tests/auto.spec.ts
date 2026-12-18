@@ -46,7 +46,7 @@ type LocalFixtureOptions = {
   defaultModel: string;
   chatModel?: string;
   chatMessages?: unknown[];
-  chatAutoIntent?: { needsCodeOrReasoning: boolean; lessRestrictive: boolean };
+  chatAutoIntent?: { needsCodeOrReasoning: boolean };
   sse?: (body: unknown) => string;
 };
 
@@ -119,16 +119,14 @@ test.describe("Auto model picker and image gating", () => {
       await page.goto("/local/");
       if (width === 390) await page.getByRole("button", { name: /Show controls$/ }).click();
 
-      const select = page.getByRole("combobox", { name: "Model" });
-      await expect(select).toHaveValue("auto");
-      await expect(select.locator("option", { hasText: "Auto (picks the best model for you)" })).toHaveCount(1);
+      await expect(page.locator(".model-pill > button").first()).toContainText("Auto");
       await expect(page.getByRole("button", { name: "About Auto" })).toBeVisible();
 
       // Auto drives supportsVision even though no specific model is selected.
       const imageButton = page.getByRole("button", { name: "Image", exact: true });
       await expect(imageButton).toBeVisible();
       await page.getByRole("button", { name: "About Image" }).hover();
-      await expect(page.getByRole("tooltip")).toHaveText(/Auto will pick a model that can read images/);
+      await expect(page.getByRole("tooltip")).toHaveText(/Auto will choose a model that can understand them/);
 
       await page.locator(".composer textarea").fill("Hello there");
       await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -204,7 +202,7 @@ test.describe("Price ceiling", () => {
     await mockLocal(page, { models: [priceyVision], defaultModel: priceyVision.id, chatModel: priceyVision.id }, requests);
     await page.goto("/local/");
     await page.getByRole("button", { name: "Advanced", exact: true }).click();
-    await page.getByLabel("Set a price ceiling").check();
+    await page.getByRole("checkbox", { name: "Price ceiling" }).check();
     await page.getByLabel("Price ceiling in US dollars").fill("0.0001");
     await page.locator(".composer textarea").fill("Please write a long and thoughtful reply about the weather.");
     await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -219,7 +217,7 @@ test.describe("Price ceiling", () => {
     await mockLocal(page, { models: [noPricePrivate], defaultModel: noPricePrivate.id, chatModel: noPricePrivate.id }, requests);
     await page.goto("/local/");
     await page.getByRole("button", { name: "Advanced", exact: true }).click();
-    await page.getByLabel("Set a price ceiling").check();
+    await page.getByRole("checkbox", { name: "Price ceiling" }).check();
     await page.getByLabel("Price ceiling in US dollars").fill("1");
     await page.locator(".composer textarea").fill("Hello");
     await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -232,7 +230,7 @@ test.describe("Price ceiling", () => {
     await mockLocal(page, { models: [priceyVision], defaultModel: priceyVision.id, chatModel: priceyVision.id }, requests);
     await page.goto("/local/");
     await page.getByRole("button", { name: "Advanced", exact: true }).click();
-    await expect(page.getByLabel("Set a price ceiling")).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Price ceiling" })).not.toBeChecked();
     await page.locator(".composer textarea").fill("Hello");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.locator(".banner")).toHaveCount(0);
@@ -330,4 +328,23 @@ test.describe("Pending images survive a pre-key send", () => {
     const content = userMessage.content as Array<{ type: string; image_url?: { url: string } }>;
     expect(content.some((part) => part.type === "image_url" && part.image_url?.url.startsWith("data:image/png"))).toBe(true);
   });
+});
+
+
+test("local helper retries only eligible models and forwards search settings", async ({ page }) => {
+  const calls: any[] = [];
+  await mockLocal(page, { models: [cheapText, priceyVision], defaultModel: cheapText.id }, []);
+  await page.route("**/api/chat", route => {
+    calls.push(route.request().postDataJSON());
+    if (calls.length === 1) return route.fulfill({ status: 401, json: { code: "PRO_ONLY_MODEL" } });
+    return route.fulfill({ contentType: "text/event-stream", body:
+      sseEvent({ choices: [{ delta: { content: "Local answer" } }] }) + "data: [DONE]\n\n" });
+  });
+  await page.goto("/local/");
+  await page.getByRole("button", { name: "Web: Auto" }).click();
+  await page.locator(".composer textarea").fill("Hello");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator(".assistant .markdown")).toHaveText("Local answer");
+  expect(calls.map(call => call.model)).toEqual([cheapText.id, priceyVision.id]);
+  expect(calls.every(call => call.web === "on")).toBe(true);
 });

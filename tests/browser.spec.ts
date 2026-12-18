@@ -18,7 +18,7 @@ test("first run opens the complete app and sends the draft after Settings saves"
   const sent: unknown[] = [];
   await context.route("https://api.venice.ai/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/models")) return route.fulfill({ json: { data: [{ id: "example-model" }] } });
+    if (path.endsWith("/models")) return route.fulfill({ json: { data: [{ id: "example-model", model_spec: { privacy: "private" } }] } });
     if (path.endsWith("/rate_limits")) return route.fulfill({ json: { data: {} } });
     sent.push(route.request().postDataJSON());
     return route.fulfill({ contentType: "text/event-stream", body: 'data: {"choices":[{"delta":{"content":"Test reply"}}]}\n\ndata: [DONE]\n\n' });
@@ -29,12 +29,12 @@ test("first run opens the complete app and sends the draft after Settings saves"
   await expect(onboarding).toBeVisible();
   await expect(onboarding.getByText("A private, open source app for Venice AI", { exact: true })).toBeVisible();
   await expect(page.locator(".sidebar")).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Model" }).locator("option:checked")).toHaveText("Connect your key to see this");
+  await expect(page.locator(".model-pill > button").first()).toBeDisabled();
   await expect(page.locator(".stat-status")).toHaveText("Connect your key to see this");
 
   for (const [name, url] of [
-    ["Get your key", "https://venice.ai/settings/api"],
-    ["Create a free account with Josh's referral link.", "https://venice.ai/chat?ref=LY8mU5"],
+    ["Venice API settings", "https://venice.ai/settings/api"],
+    ["Need a key? Get one on Venice", "https://venice.ai/chat?ref=LY8mU5"],
     ["Tip by card with Stripe", "https://buy.stripe.com/3cIfZbf4pegd8KH54k4ZG03"],
   ]) {
     if (name.startsWith("Tip")) await page.getByRole("button", { name: "Support" }).click();
@@ -61,9 +61,10 @@ test("first run opens the complete app and sends the draft after Settings saves"
   await expect(balanceTip).toBeFocused();
   await expect(page.getByRole("tooltip")).toBeVisible();
 
-  await page.getByRole("button", { name: "Open Settings" }).click();
+  await page.getByRole("button", { name: "I already have a Venice API key" }).click();
   const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(dialog).toBeVisible();
+  await expect(dialog.locator("input[type=password]")).toBeFocused();
   await dialog.getByRole("button", { name: "Is this safe?" }).click();
   const safety = page.getByRole("dialog", { name: "Is this safe?", exact: true });
   await expect(safety).toContainText("Vesta is an independent project and is not made by or affiliated with Venice.ai.");
@@ -83,7 +84,10 @@ test("first run opens the complete app and sends the draft after Settings saves"
   await expect(composer).toHaveValue("");
   await expect(page.locator(".settings-highlight, .get-started")).toHaveCount(0);
   await expect(page.locator(".stat-status")).toHaveText("Not available");
-  expect(sent).toMatchObject([{ model: "example-model", messages: [{ role: "user", content: "Keep this draft" }] }]);
+  expect(sent).toMatchObject([{ model: "example-model", messages: [
+    { role: "system", content: expect.stringContaining("Markdown tables") },
+    { role: "user", content: "Keep this draft" },
+  ] }]);
 });
 
 test("browser controls, storage and safe links with dummy data", async ({ page, context }) => {
@@ -149,7 +153,7 @@ test("browser controls, storage and safe links with dummy data", async ({ page, 
   await click("Is this safe?");
   await expect(page.locator("dialog:modal")).toContainText("GitHub Actions");
   await page.keyboard.press("Escape");
-  await click("Open Settings");
+  await click("I already have a Venice API key");
   await input.fill("dummy-test-only");
   await click("Save key");
   await expect(page.getByText("Settings", {exact:true}).last()).toBeVisible();
@@ -171,6 +175,8 @@ test("browser controls, storage and safe links with dummy data", async ({ page, 
   await page.getByLabel("Name this preset").fill("Short");
   await click("Save as preset");
   await page.getByRole("dialog", { name: "Instructions for this chat" }).getByRole("button", { name: "Close", exact: true }).click();
+  await page.locator(".model-pill > button").first().click();
+  await page.locator(".model-row").filter({ hasText: "sample-uncensored" }).click();
   await click("Advanced");
   await page.getByLabel("Temperature", { exact: true }).fill("0");
   await page.getByLabel("Max tokens", { exact: true }).fill("100");
@@ -183,7 +189,7 @@ test("browser controls, storage and safe links with dummy data", async ({ page, 
       {role:"system",content:"Be brief."},{role:"user",content:"Hello http://example.org/hi"}
     ] });
   await click("Ask another model");
-  await page.getByLabel("Search models").fill("second");
+  await page.locator("dialog:modal").getByLabel("Search models").fill("second");
   await page.keyboard.press("Escape");
   await click("Outside");
   await expect(page.locator("dialog:modal .address")).toHaveText("https://example.org/path?q=1");

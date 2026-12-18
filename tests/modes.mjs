@@ -28,3 +28,12 @@ if (process.env.GITHUB_ACTIONS === "true") {
   const files = readdirSync("dist-browser/assets").filter(name => name.endsWith(".js"));
   assert(files.some(name => readFileSync("dist-browser/assets/" + name, "utf8").includes(process.env.GITHUB_SHA)));
 }
+
+const card = readFileSync("dist-browser/og.png");
+assert.deepEqual(card, readFileSync("public/og.png"));
+assert.equal(card.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+assert.equal(card.readUInt32BE(16), 1200);
+assert.equal(card.readUInt32BE(20), 630);
+for (const tag of ["og:image", "twitter:image"]) {
+  assert(html.includes(tag + '" content="https://vesta.theblockchaingods.com/og.png"'));
+}

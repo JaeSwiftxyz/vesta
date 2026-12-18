@@ -15,9 +15,15 @@ export function estimateRequestCostUsd(
     messages: ChatMessage[];
     draftText: string;
     pendingImageCount: number;
+    web?: string;
+    deep?: boolean;
     maxTokens: number | null;
   },
   model: VeniceModel | null
 ): number | "unknown";
 
 export function ceilingVerdict(estimateOrUnknown: number | "unknown", ceilingUsd: number): CeilingVerdict;
+
+export const limitPrompt: string;
+export function validLimit(value: number): boolean;
+export function enabledLimit(value: number): number;

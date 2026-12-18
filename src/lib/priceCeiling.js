@@ -1,12 +1,5 @@
-// Pure helpers for Vesta's optional price ceiling (Phase 1, text only). No
-// network calls. Plain JS so these can be unit tested directly with Node,
-// matching the server/veniceModels.js pattern used elsewhere in this repo.
+import { SEARCH_USD, usableRates } from "./searchCost.js";
 
-// A conservative stand-in for how long a reply might be when the user has
-// not set their own Max tokens in Advanced. This only affects the price
-// ceiling estimate; it is never sent to Venice and never changes what the
-// model actually does (Phase 1 explicitly does not inject max_completion_tokens
-// on the user's behalf).
 const DEFAULT_COMPLETION_TOKENS_ESTIMATE = 700;
 
 // Same rough token estimate used elsewhere in Vesta (about 4 characters per
@@ -56,9 +49,7 @@ export function estimateRequestPromptTokens(systemPrompt, messages, draftText, p
  */
 export function estimateRequestCostUsd(request, model) {
   const pricing = model?.pricing;
-  const hasInputRate = Number.isFinite(pricing?.inputPerMillionUsd) && pricing.inputPerMillionUsd > 0;
-  const hasOutputRate = Number.isFinite(pricing?.outputPerMillionUsd) && pricing.outputPerMillionUsd > 0;
-  if (!pricing || (!hasInputRate && !hasOutputRate)) return "unknown";
+  if (!pricing) return "unknown";
 
   const promptTokens = estimateRequestPromptTokens(
     request?.systemPrompt,
@@ -68,14 +59,14 @@ export function estimateRequestCostUsd(request, model) {
   );
   const requestedMax = Number(request?.maxTokens);
   const completionTokens =
-    Number.isInteger(requestedMax) && requestedMax > 0 ? requestedMax : DEFAULT_COMPLETION_TOKENS_ESTIMATE;
+    Number.isInteger(requestedMax) && requestedMax > 0 ? requestedMax : request.deep ? 4096 : DEFAULT_COMPLETION_TOKENS_ESTIMATE;
 
   const extended = pricing.extended;
   const useExtended = Boolean(extended && promptTokens > extended.contextTokenThreshold);
-  const inputRate = useExtended ? extended.inputPerMillionUsd : pricing.inputPerMillionUsd;
-  const outputRate = useExtended ? extended.outputPerMillionUsd : pricing.outputPerMillionUsd;
-
-  return (promptTokens / 1_000_000) * (inputRate || 0) + (completionTokens / 1_000_000) * (outputRate || 0);
+  const rates = useExtended ? extended : pricing;
+  if (!usableRates(rates)) return "unknown";
+  const search = request.web && request.web !== "off" ? SEARCH_USD : 0;
+  return search + (promptTokens * rates.inputPerMillionUsd + completionTokens * rates.outputPerMillionUsd) / 1_000_000;
 }
 
 /**
@@ -94,3 +85,7 @@ export function ceilingVerdict(estimateOrUnknown, ceilingUsd) {
   }
   return { ok: true };
 }
+
+export const limitPrompt = "Enter a dollar limit greater than $0, or turn Price ceiling off.";
+export const validLimit = value => Number.isFinite(value) && value > 0;
+export const enabledLimit = value => validLimit(value) ? value : 0.05;

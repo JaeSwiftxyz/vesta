@@ -1,4 +1,4 @@
-// Plain Node unit tests for Vesta Auto Phase 1's pure logic. No framework,
+// Plain Node unit tests for Vesta Auto's pure logic. No framework,
 // matching the style of tests/modes.mjs. Run with: node tests/unit.mjs
 // These exercise source files directly (server/veniceModels.js,
 // src/lib/autoRouter.js, src/lib/priceCeiling.js) with no network access
@@ -115,7 +115,7 @@ test("chooseAutoModel picks the cheapest private model for plain text", () => {
   assert.equal(route.modelId, "cheap");
 });
 
-test("chooseAutoModel never selects an anonymized or unknown-privacy model by default", () => {
+test("chooseAutoModel prefers Private when quality is equal", () => {
   const models = [
     model({ id: "anon", privacy: "anonymized", pricing: { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.1 } }),
     model({ id: "unknown-privacy", privacy: "unknown", pricing: { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.1 } }),
@@ -161,7 +161,7 @@ test("chooseAutoModel prefers supportsMultipleImages when 2 or more images are p
   assert.equal(route.modelId, "multi-image");
 });
 
-test("chooseAutoModel falls back to any vision model when no multi-image model exists for 2+ images", () => {
+test("chooseAutoModel blocks single-image models for 2+ images", () => {
   const models = [
     model({
       id: "single-image",
@@ -170,7 +170,7 @@ test("chooseAutoModel falls back to any vision model when no multi-image model e
     }),
   ];
   const route = chooseAutoModel(models, { imageCount: 3 });
-  assert.equal(route.modelId, "single-image");
+  assert.equal(route.modelId, null);
 });
 
 test("chooseAutoModel only uses a single image when imageCount is 1, regardless of multi-image support", () => {
@@ -192,31 +192,27 @@ test("chooseAutoModel honors the explicit code-or-reasoning toggle using capabil
   assert.equal(on.modelId, "coder");
 });
 
-test("chooseAutoModel honors the explicit less-restrictive toggle using the uncensored flag only", () => {
-  const models = [
-    model({ id: "censored", pricing: { inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.1 } }),
-    model({ id: "uncensored", uncensored: true, pricing: { inputPerMillionUsd: 5, outputPerMillionUsd: 5 } }),
-  ];
-  const off = chooseAutoModel(models, { lessRestrictive: false });
-  assert.equal(off.modelId, "censored");
-  const on = chooseAutoModel(models, { lessRestrictive: true });
-  assert.equal(on.modelId, "uncensored");
+test("Only Venice's boolean flag marks a model uncensored", () => {
+  const { models } = normalizeModelList([
+    { id: "plain", model_spec: { uncensored: true } },
+    { id: "uncensored", model_spec: { traits: ["most_uncensored"], name: "Abliterated" } },
+    { id: "other", model_spec: { uncensored: "true" } },
+  ]);
+  assert.deepEqual(models.filter(m => m.uncensored).map(m => m.id), ["plain"]);
 });
 
 test("chooseAutoModel reports no match when no private model exists at all", () => {
-  const route = chooseAutoModel([model({ privacy: "anonymized" })], {});
+  const route = chooseAutoModel([model({ privacy: "anonymized" })], { privateOnly: true });
   assert.equal(route.modelId, null);
-  assert.match(route.reason, /private model/);
+  assert.match(route.reason, /private model/i);
 });
 
-test("chooseAutoModel treats traits as reference only, never as a routing filter", () => {
-  // A model with an unrelated/unknown trait and no matching capability must
-  // never be chosen for the code-or-reasoning toggle.
+test("chooseAutoModel allows Deep to fall back when reasoning is unavailable", () => {
   const models = [
     model({ id: "fastest-but-not-coder", traits: ["fastest"], capabilities: {} }),
   ];
   const route = chooseAutoModel(models, { needsCodeOrReasoning: true });
-  assert.equal(route.modelId, null);
+  assert.equal(route.modelId, "fastest-but-not-coder");
 });
 
 test("isAutoSentinelSafe is false only when a real model is literally named auto", () => {
@@ -311,3 +307,6 @@ test("ceilingVerdict blocks with unknown-pricing when the estimate is unknown", 
 });
 
 console.log(`unit.mjs: ${passed} tests passed`);
+
+import "./auto-v2.mjs";
+import "./stream.mjs";

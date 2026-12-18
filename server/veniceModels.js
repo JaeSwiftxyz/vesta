@@ -1,12 +1,6 @@
 const VENICE_MODELS_URL = "https://api.venice.ai/api/v1/models";
 const CACHE_MS = 60 * 60 * 1000;
 
-const PREFERRED_MODELS = [
-  "deepseek-v4-1-flash-1017-uncensored",
-  "venice-uncensored-1-2",
-  "glm-5-3-flash-uncensored",
-];
-
 let cache = null;
 let pending = null;
 
@@ -15,14 +9,10 @@ function authorizationHeader(key) {
 }
 
 function usdAmount(node) {
-  if (node == null) return 0;
-  if (typeof node === "number") return Number.isFinite(node) ? node : 0;
-  if (typeof node === "object") {
-    const n = Number(node.usd);
-    return Number.isFinite(n) ? n : 0;
-  }
-  const n = Number(node);
-  return Number.isFinite(n) ? n : 0;
+  const raw = node?.usd ?? node;
+  if (typeof raw !== "number" && (typeof raw !== "string" || !raw.trim())) return null;
+  const amount = Number(raw);
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
 }
 
 function isTextModel(model) {
@@ -62,13 +52,6 @@ function supportsVision(model) {
   );
 }
 
-function isUncensored(model) {
-  const traits = model?.model_spec?.traits;
-  const traitText = Array.isArray(traits) ? traits.join(" ") : String(traits || "");
-  const blob = `${model?.id || ""} ${model?.model_spec?.name || ""} ${model?.name || ""} ${traitText}`.toLowerCase();
-  return blob.includes("uncensored") || blob.includes("abliterated");
-}
-
 // Venice documents model_spec.privacy as "private" or "anonymized". Keep the
 // raw value rather than guessing; unknown or missing values are treated as
 // "unknown" so callers never silently assume a model is private.
@@ -87,14 +70,14 @@ function extractCapabilities(model) {
   if (!caps || typeof caps !== "object") return {};
   const out = {};
   for (const [key, value] of Object.entries(caps)) {
+    if (key === "reasoningEffortOptions" && Array.isArray(value)) {
+      out[key] = value.filter((option) => typeof option === "string");
+    }
     if (typeof value === "boolean" || typeof value === "string") out[key] = value;
   }
   return out;
 }
 
-// Traits are kept for reference/display only (Venice's documented examples
-// are role labels like "default" or "fastest"), never used to decide Auto
-// routing eligibility since there is no documented, stable trait taxonomy.
 function extractTraits(model) {
   const traits = model?.model_spec?.traits;
   return Array.isArray(traits) ? traits.filter((t) => typeof t === "string") : [];
@@ -127,7 +110,7 @@ export function normalizeModelList(list) {
       id: model.id,
       name: model?.model_spec?.name || model?.name || model.id,
       supportsVision: supportsVision(model),
-      uncensored: isUncensored(model),
+      uncensored: model.model_spec?.uncensored === true,
       contextTokens: Number.isFinite(context) && context > 0 ? context : 0,
       pricing: extractPricing(model),
       privacy: extractPrivacy(model),
@@ -139,12 +122,7 @@ export function normalizeModelList(list) {
   const pinned = textModels.filter((model) => model.uncensored).sort((a, b) => a.id.localeCompare(b.id));
   const rest = textModels.filter((model) => !model.uncensored).sort((a, b) => a.id.localeCompare(b.id));
   const models = [...pinned, ...rest];
-  const defaultModel =
-    PREFERRED_MODELS.find((id) => models.some((model) => model.id === id)) ||
-    pinned[0]?.id ||
-    models[0]?.id ||
-    "";
-
+  const defaultModel = models.some((model) => model.id === "auto") ? models[0].id : "auto";
   return { defaultModel, models };
 }
 

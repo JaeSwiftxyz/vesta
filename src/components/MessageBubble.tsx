@@ -1,40 +1,24 @@
-import { isValidElement, useState, type ReactNode } from "react";
+import { memo, isValidElement, type ReactNode } from "react";
 import { standalone } from "../config/mode";
 import { OutsideLink, PlainText } from "./OutsideLink";
 import ReactMarkdown from "react-markdown";
+import { inlineCitations } from "../lib/inlineCitations.js";
 import remarkGfm from "remark-gfm";
 import type { ChatMessage } from "../types";
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
+import { CopyButton } from "./CopyButton";
+import { ReasoningPanel } from "./ReasoningPanel";
+import { SourceChips } from "./SourceChips";
+import type { Thought } from "../hooks/useStreamChat";
 
 function CodeBlock({ children, className }: { children: string; className?: string }) {
-  const [copied, setCopied] = useState(false);
   const language = className?.replace("language-", "") || "code";
 
   return (
     <div className="code-block">
       <div className="code-toolbar">
         <span>{language}</span>
-        <button
-          type="button"
-          className="btn btn-ghost tiny"
-          onClick={async () => {
-            const ok = await copyText(children);
-            if (ok) {
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 1200);
-            }
-          }}
-        >
-          {copied ? "Copied" : "Copy"}
-        </button>
+        <CopyButton text={children} />
       </div>
       <pre>
         <code className={className}>{children}</code>
@@ -54,8 +38,7 @@ function extractCode(node: ReactNode): { text: string; className?: string } {
   };
 }
 
-export function MessageBubble({ message }: { message: ChatMessage }) {
-  const [copied, setCopied] = useState(false);
+export const MessageBubble = memo(function MessageBubble({ message, thought }: { message: ChatMessage; thought?: Thought }) {
   const isUser = message.role === "user";
   const answeredBy = message.servedModelId || message.modelId;
 
@@ -64,19 +47,7 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
       <div className="bubble-meta">
         <span className="bubble-who">{isUser ? "You" : answeredBy || "Venice"}</span>
         {!isUser && message.content && (
-          <button
-            type="button"
-            className="btn btn-ghost tiny"
-            onClick={async () => {
-              const ok = await copyText(message.content);
-              if (ok) {
-                setCopied(true);
-                window.setTimeout(() => setCopied(false), 1200);
-              }
-            }}
-          >
-            {copied ? "Copied" : "Copy reply"}
-          </button>
+          <CopyButton text={message.content} label="Copy reply" />
         )}
       </div>
 
@@ -88,15 +59,23 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
         </div>
       ) : null}
 
+      {message.fallbackFrom && <p className="reply-note">Your Venice plan does not include {message.fallbackFrom}. Auto used {answeredBy} instead.</p>}
+      {thought && <ReasoningPanel thought={thought} />}
       {isUser ? (
         <div className="bubble-text plain"><PlainText text={message.content} /></div>
       ) : (
         <div className="bubble-text markdown">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
+            rehypePlugins={[[inlineCitations, message.sources ?? []]]}
             components={{
               a: OutsideLink,
-              ...(standalone && { img: ({ alt }: { alt?: string }) => <span>{alt}</span> }),
+              table({ children }) {
+                return <div className="table-scroll" role="region" aria-label="Table" tabIndex={0}>
+                  <table>{children}</table>
+                </div>;
+              },
+              ...((standalone || message.webOff) && { img: ({ alt }: { alt?: string }) => <span>{alt}</span> }),
               pre({ children }) {
                 const { text, className } = extractCode(children);
                 return <CodeBlock className={className}>{text}</CodeBlock>;
@@ -110,10 +89,16 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
               },
             }}
           >
-            {message.content || "…"}
+            {message.content || (thought ? "" : "…")}
           </ReactMarkdown>
         </div>
       )}
+      {!!message.sources?.length && <SourceChips sources={message.sources} />}
+      {message.content && <div className="copy-row">
+        {!!message.searchFee && <small>Includes ${message.searchFee.toFixed(2)} for web search</small>}
+        {message.searchUncertain && <small>Venice did not confirm the web search cost. Your final charge may differ.</small>}
+        <CopyButton text={message.content} />
+      </div>}
     </article>
   );
-}
+});

@@ -1,3 +1,4 @@
+import { PlanError, isPlanError } from "../lib/planErrors";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { readBalances } from "../../server/balance.js";
 import { normalizeModelList } from "../../server/veniceModels.js";
@@ -9,8 +10,8 @@ const paths = { models: "models", balance: "api_keys/rate_limits", chat: "chat/c
 type Route = keyof typeof paths;
 
 function failed(status: unknown) {
+  if (isPlanError(status)) return new PlanError();
   if (status === 499) return new DOMException("Stopped", "AbortError");
-  if (status === 401) return new Error("401: Venice declined this request. Check your key in Settings and check that your account can use this model.");
   return new Error(messageFromErrorPayload(typeof status === "number" ? status : 503, null));
 }
 
@@ -30,7 +31,10 @@ async function direct(route: Route, payload?: object, signal?: AbortSignal) {
     signal: signal ? AbortSignal.any([signal, requestSignal()]) : requestSignal(),
     body: payload ? JSON.stringify(payload) : undefined,
   }).catch((error) => { throw failed(error.name === "AbortError" ? 499 : 503); });
-  if (!res.ok) throw failed(res.status);
+  if (!res.ok) {
+    if (route === "chat" && isPlanError(await res.json().catch(() => null))) throw new PlanError();
+    throw failed(res.status);
+  }
   return res;
 }
 

@@ -1,146 +1,71 @@
-// Vesta's own local router for the "Auto" model option. This runs entirely
-// on the device, synchronously, against the model list Vesta already fetched
-// from Venice (GET /models). It makes no network call of its own and does
-// not use Venice's Decisions API.
-//
-// Why this exists: Venice's public chat API does not expose the website's
-// own Auto router (the "default"/"app_default" style ids resolve to a
-// single concrete model on Venice's side). This file is Vesta's replacement
-// for Phase 1, covering text and vision routing only. See the Phase 1 plan
-// for what is intentionally out of scope (image generation/editing, a
-// price ceiling for anything other than text, and the Decisions API).
+import { promptIntent } from "./promptIntent.js";
+import { validLimit, limitPrompt, estimateRequestCostUsd, estimateRequestPromptTokens, totalImageCount } from "./priceCeiling.js";
 
-// The reserved model id value meaning "let Auto pick a model". Chosen
-// because real Venice model ids are lowercase slugs with hyphens and
-// Venice has never documented a model literally named "auto", but callers
-// must still call isAutoSentinelSafe() before trusting that assumption,
-// since Venice's catalog can change at any time.
 export const AUTO_MODEL_ID = "auto";
+export const isAutoSentinelSafe = (models) => !models.some(m => m.id === AUTO_MODEL_ID);
 
-// Returns false if any model Venice actually reports is literally named
-// "auto", which would collide with the sentinel value Vesta uses to mean
-// "Auto is selected". Callers should fall back to treating Auto as
-// unavailable (and tell the user plainly) rather than silently picking the
-// wrong thing if this ever returns false.
-export function isAutoSentinelSafe(models) {
-  return !(Array.isArray(models) ? models : []).some((model) => model?.id === AUTO_MODEL_ID);
-}
-
-function isPrivateTier(model) {
-  return model?.privacy === "private";
-}
-
-function isVisionCapable(model) {
-  return Boolean(model?.supportsVision);
-}
-
-function supportsMultipleImages(model) {
-  return Boolean(model?.capabilities?.supportsMultipleImages);
-}
-
-// Code/reasoning eligibility uses only Venice's own documented capability
-// booleans (optimizedForCode, supportsReasoning). No keyword guessing, no
-// invented trait meanings, matching the Phase 1 decision to route only on
-// explicit capability fields plus the existing isUncensored heuristic.
-function isCodeOrReasoningCapable(model) {
-  const caps = model?.capabilities || {};
-  return Boolean(caps.optimizedForCode || caps.supportsReasoning);
-}
-
-function isLessRestrictive(model) {
-  return Boolean(model?.uncensored);
-}
-
-function rate(model, field) {
-  const value = model?.pricing?.[field];
-  return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
-}
-
-// Cheapest input rate first, output rate as a tiebreaker. Models with
-// missing/invalid pricing sort last, never first, so Auto never prefers an
-// "unknown cost" model over one with a known, real price.
-function byCheapest(a, b) {
-  const inputDelta = rate(a, "inputPerMillionUsd") - rate(b, "inputPerMillionUsd");
-  if (inputDelta !== 0) return inputDelta;
-  return rate(a, "outputPerMillionUsd") - rate(b, "outputPerMillionUsd");
-}
-
-/**
- * Resolve Auto to one concrete Venice model id.
- *
- * @param {Array} models - The normalized Venice model list (VeniceModel[]).
- * @param {{
- *   imageCount?: number,
- *   needsCodeOrReasoning?: boolean,
- *   lessRestrictive?: boolean,
- * }} context - imageCount is the total image count across the whole
- *   conversation plus any pending attachment, not just the newest message,
- *   since Venice keeps history images only for models with
- *   supportsMultipleImages. needsCodeOrReasoning and lessRestrictive are
- *   explicit user toggles, both default to false, never guessed from text.
- * @returns {{ modelId: string | null, reason: string }}
- */
-export function chooseAutoModel(models, context) {
-  const list = Array.isArray(models) ? models : [];
-  const imageCount = Number.isFinite(context?.imageCount) ? context.imageCount : 0;
-  const needsCodeOrReasoning = Boolean(context?.needsCodeOrReasoning);
-  const lessRestrictive = Boolean(context?.lessRestrictive);
-
-  let eligible = list.filter(isPrivateTier);
-  if (!eligible.length) {
-    return {
-      modelId: null,
-      reason: "Auto could not find a model that fits this request. Venice did not report any private model for this account. Pick a model yourself.",
-    };
+// Capabilities and catalog roles are signals, not measured benchmark scores.
+// Context beyond a comfortable margin earns no extra weight.
+function score(model, task, deep, tokens, web) {
+  const caps = model.capabilities ?? {};
+  const has = trait => model.traits?.includes(trait);
+  let fit = 0;
+  if (task.quick && !deep && !task.uncensored) return has("fastest") ? 2 : 0;
+  if (caps.supportsReasoning === true) fit += deep ? 14 : task.complex ? 9 : 3;
+  if (caps.supportsReasoningEffort === true && Array.isArray(caps.reasoningEffortOptions)) {
+    const high = caps.reasoningEffortOptions.some(level => ["high", "xhigh", "max"].includes(level));
+    if (deep) fit += high ? 6 : 2;
+    else if (task.complex || task.code) fit += high ? 3 : 1;
   }
+  if (caps.optimizedForCode === true) fit += task.code ? 10 : deep ? 1 : 0;
+  if (task.code && has("default_code")) fit += 6;
+  if (task.uncensored && model.uncensored) fit += 12;
+  if (web !== "off" && task.current && caps.supportsWebSearch === true) fit += 6;
+  if (has("default")) fit += 3;
+  if (has("highest_quality")) fit += 4;
+  if ((deep || task.complex || task.code) && model.contextTokens >= Math.max(64000, tokens * 2)) fit += 2;
+  return fit;
+}
 
-  if (imageCount > 0) {
-    const vision = eligible.filter(isVisionCapable);
-    if (!vision.length) {
-      return {
-        modelId: null,
-        reason:
-          "Auto could not find a model that fits this request. Venice did not report a private model that can read images. Pick a model yourself, or remove the images.",
-      };
-    }
-    if (imageCount >= 2) {
-      const multiImage = vision.filter(supportsMultipleImages);
-      eligible = multiImage.length ? multiImage : vision;
-    } else {
-      eligible = vision;
-    }
+export function chooseAutoModel(models, request = {}) {
+  const { messages = [], draftText = "", pendingImageCount = 0, web = "off", privateOnly,
+    needsCodeOrReasoning: deep, manualId, ceiling } = request;
+  const count = request.imageCount ?? totalImageCount(messages, pendingImageCount);
+  const task = promptIntent(draftText, messages);
+  const tokens = estimateRequestPromptTokens(request.systemPrompt, messages, draftText, pendingImageCount);
+  const blocked = reason => ({ modelId: null, candidates: [], reason });
+  const generic = "Auto could not find a model that fits this request. Try changing your settings or choose a model yourself.";
+  const privacy = "Auto could not find a Private model for this request. Keep Private only on and change your request, or turn it off to allow Anonymized models.";
+  let pool = models.filter(m => manualId ? m.id === manualId :
+    m.privacy === "private" || (!privateOnly && m.privacy === "anonymized"));
+  if (ceiling !== undefined && !validLimit(ceiling)) return blocked(limitPrompt);
+  if (!pool.length) return blocked(privateOnly && !manualId ? privacy : generic);
+  if (count) {
+    pool = pool.filter(m => m.supportsVision && (count === 1 || m.capabilities?.supportsMultipleImages === true));
+    if (!pool.length) return blocked("No available model can read images with these settings. Remove an image or choose another model.");
   }
-
-  if (needsCodeOrReasoning) {
-    const focused = eligible.filter(isCodeOrReasoningCapable);
-    if (!focused.length) {
-      return {
-        modelId: null,
-        reason:
-          "Auto could not find a model that fits this request. Venice did not report a private model suited to code or reasoning. Turn off that option, or pick a model yourself.",
-      };
-    }
-    eligible = focused;
+  if (web === "on" || (web === "auto" && task.current)) {
+    pool = pool.filter(m => m.capabilities?.supportsWebSearch !== false);
+    if (!pool.length) return blocked("Web search is unavailable with these settings. Turn Web off or choose another model.");
   }
-
-  if (lessRestrictive) {
-    const relaxed = eligible.filter(isLessRestrictive);
-    if (!relaxed.length) {
-      return {
-        modelId: null,
-        reason:
-          "Auto could not find a model that fits this request. Venice did not report a private, less-restrictive model. Turn off that option, or pick a model yourself.",
-      };
-    }
-    eligible = relaxed;
+  const reserve = request.maxTokens ?? (deep ? 4096 : 700);
+  pool = pool.filter(m => !m.contextTokens || m.contextTokens >= tokens + reserve);
+  if (!pool.length) return blocked("This conversation is too long for the available models. Start a new chat or choose a model with more room.");
+  const ranked = pool.map(model => ({
+    model, fit: score(model, task, deep, tokens, web),
+    cost: estimateRequestCostUsd({ ...request, deep }, model)
+  })).sort((a, b) => Number(a.cost === "unknown") - Number(b.cost === "unknown") ||
+    b.fit - a.fit || Number(!!a.model.uncensored) - Number(!!b.model.uncensored) ||
+    Number(b.model.privacy === "private") - Number(a.model.privacy === "private") ||
+    a.cost - b.cost || a.model.id.localeCompare(b.model.id));
+  const candidates = ranked.filter(item => ceiling == null || (item.cost !== "unknown" && item.cost <= ceiling))
+    .map(item => item.model.id);
+  if (!candidates.length) {
+    const cheapest = Math.min(...ranked.map(item => item.cost === "unknown" ? Infinity : item.cost));
+    if (!Number.isFinite(cheapest)) return blocked("This message was not sent. Vesta could not find a price to check your price ceiling.");
+    return blocked("This message was not sent. Its estimated cost is $" + cheapest.toFixed(4) +
+      ", above your price ceiling of $" + (ceiling < .0001 ? String(ceiling) : ceiling.toFixed(4)) + "." +
+      (web !== "off" ? " This estimate includes about $0.01 for a possible web search." : ""));
   }
-
-  const [chosen] = [...eligible].sort(byCheapest);
-  if (!chosen) {
-    return { modelId: null, reason: "Auto could not find a model that fits this request. Pick a model yourself." };
-  }
-  return {
-    modelId: chosen.id,
-    reason: `Auto picked ${chosen.id}, the least expensive private model that fits this request.`,
-  };
+  return { modelId: candidates[0], candidates, reason: manualId ? "Selected model" : "Best match for this message" };
 }

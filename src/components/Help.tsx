@@ -25,7 +25,8 @@ export function Help() {
             Models without it are <span className="text-only">text-only</span>. The
             Image button only works on <code>[vision]</code> models.
           </p>
-          <p>Auto picks a Venice private-tier model based on your request. You can still pick a specific model instead.</p>
+          <p>Auto chooses a model for your task and spending limit. Private models use Venice's Private tier, which can include partner infrastructure. Anonymized models may run on other providers' servers. Choose Private only in Advanced to limit Auto to Private models.</p>
+          <p>Web Auto lets Venice decide when to search. Each search adds about $0.01. Web Off stops searches and link reading. Deep favors reasoning models and may cost more. Thinking details stay in this session.</p>
         </div>
         <div className="help-section">
           <h3>Chat controls</h3>

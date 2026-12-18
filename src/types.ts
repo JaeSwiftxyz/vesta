@@ -17,15 +17,21 @@ export interface ChatMessage {
    * pricing was unavailable. Distinct from costUsd === 0. */
   costUnknown?: boolean;
   createdAt: number;
+  sources?: string[];
+  fallbackFrom?: string;
+  searchFee?: number;
+  searchUncertain?: boolean;
+  webOff?: boolean;
+  completed?: boolean;
 }
 
 export interface ModelPricing {
-  inputPerMillionUsd: number;
-  outputPerMillionUsd: number;
+  inputPerMillionUsd: number | null;
+  outputPerMillionUsd: number | null;
   extended?: {
     contextTokenThreshold: number;
-    inputPerMillionUsd: number;
-    outputPerMillionUsd: number;
+    inputPerMillionUsd: number | null;
+    outputPerMillionUsd: number | null;
   } | null;
 }
 
@@ -34,7 +40,7 @@ export interface ModelPricing {
 // supportsFunctionCalling, supportsWebSearch, supportsE2EE,
 // supportsTeeAttestation, quantization, and so on). Kept as an open record
 // so Vesta never has to invent a field Venice has not documented.
-export type ModelCapabilities = Record<string, boolean | string | undefined>;
+export type ModelCapabilities = Record<string, boolean | string | string[] | undefined>;
 
 // Venice's own data-handling classification for a model. "unknown" means
 // Venice did not report a privacy value for this model.
@@ -49,8 +55,6 @@ export interface VeniceModel {
   pricing: ModelPricing;
   privacy?: ModelPrivacy;
   capabilities?: ModelCapabilities;
-  /** Reference only. Venice's documented trait examples are role labels like
-   * "default" or "fastest". Never used to decide Auto routing eligibility. */
   traits?: string[];
 }
 
@@ -60,11 +64,12 @@ export interface VeniceModel {
 // Callers should still call isAutoSentinelSafe() before trusting that a
 // real Venice model id is never literally "auto".
 
+export type WebMode = "auto" | "on" | "off";
 export interface AutoIntent {
+  web?: WebMode;
+  privateOnly?: boolean;
   /** User opted in: prefer models suited to code or step-by-step reasoning. */
   needsCodeOrReasoning: boolean;
-  /** User opted in: prefer Venice's less-restrictive (uncensored) models. */
-  lessRestrictive: boolean;
 }
 
 export interface AutoRouteResult {
@@ -106,7 +111,6 @@ export interface ChatSession {
   meterTokens?: number;
   temperature?: number;
   maxTokens?: number | null;
-  /** Only meaningful when model === AUTO_MODEL_ID. Both default to false. */
   autoIntent?: AutoIntent;
   createdAt: number;
   updatedAt: number;

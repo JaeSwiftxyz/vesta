@@ -1,3 +1,5 @@
+import { chatRequest } from "../src/lib/chatRequest.js";
+import { isPlanError } from "../src/lib/planErrors.js";
 import cors from "cors";
 import dotenv from "dotenv";
 import express from "express";
@@ -193,19 +195,8 @@ app.post("/api/chat", async (req, res) => {
     return res.status(400).json({ message: "Missing model or messages." });
   }
 
-  const payload = {
-    model,
-    messages,
-    stream: Boolean(stream),
-    venice_parameters: {
-      include_venice_system_prompt: false,
-    },
-  };
-  const temp = Number(temperature);
-  if (Number.isFinite(temp)) payload.temperature = Math.min(2, Math.max(0, temp));
-  const limit = Number(maxTokens);
-  if (Number.isInteger(limit) && limit > 0) payload.max_completion_tokens = limit;
-  if (payload.stream) payload.stream_options = { include_usage: true };
+  const { web, effort } = req.body;
+  const payload = chatRequest({ model, messages, stream, temperature, maxTokens, web, effort });
 
   try {
     const response = await fetch(`${VENICE_BASE}/chat/completions`, {
@@ -219,6 +210,9 @@ app.post("/api/chat", async (req, res) => {
 
     if (!response.ok) {
       const text = await response.text();
+      try {
+        if (isPlanError(JSON.parse(text))) return res.status(response.status).json({ code: "PRO_ONLY_MODEL" });
+      } catch { /* Non-JSON error. */ }
       const err = friendlyError(response.status, text);
       return res.status(err.status).json({ message: err.message });
     }

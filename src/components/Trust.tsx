@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type MouseEventHandler, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type MouseEventHandler, type ReactNode, type RefObject } from "react";
 import { author, browser, repo, site, standalone, tagline } from "../config/mode";
 import { support } from "../config/support";
 import { Popup } from "./Popup";
@@ -19,68 +19,30 @@ export function Build() {
     : standalone ? null : <span>Local preview</span>;
 }
 
-export function GetStarted({ gear, openSettings, openSafety }: {
-  gear: RefObject<SVGSVGElement | null>;
+export function GetStarted({ openSettings, openSafety }: {
   openSettings: MouseEventHandler<HTMLButtonElement>;
   openSafety: MouseEventHandler<HTMLButtonElement>;
 }) {
-  const card = useRef<HTMLElement>(null);
-  const pointer = useRef<SVGSVGElement>(null);
-  useLayoutEffect(() => {
-    const panel = card.current;
-    const arrow = pointer.current;
-    const target = gear.current;
-    if (!panel || !arrow || !target) return;
-    const layout = panel.parentElement!;
-    const header = target.closest("header")!;
-    function align() {
-      if (!panel || !arrow || !target) return;
-      const from = panel.getBoundingClientRect();
-      const to = target.getBoundingClientRect();
-      const x = to.left + to.width / 2 - from.left;
-      const y = to.top + to.height / 2 - from.top;
-      const start = Math.max(30, Math.min(x, from.width - 30));
-      arrow.style.left = `${start}px`;
-      arrow.style.rotate = `${Math.atan2(y, x - start)}rad`;
-    }
-    const observer = new ResizeObserver(align);
-    for (const element of [panel, layout, header, target]) observer.observe(element);
-    window.addEventListener("resize", align);
-    layout.addEventListener("scroll", align);
-    align();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", align);
-      layout.removeEventListener("scroll", align);
-    };
-  }, [gear]);
-
   return <div className="getting-started">
-    <section ref={card} className="get-started" aria-labelledby="get-started-title">
-      <svg ref={pointer} className="settings-pointer" aria-hidden="true" viewBox="0 0 40 16" fill="none"
-        stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M1 8h36m-7-6 7 6-7 6" />
-      </svg>
+    <section className="get-started" aria-labelledby="get-started-title">
       <h1 id="get-started-title">Get started with Vesta</h1>
       <p className="start-tagline">{tagline}</p>
-      {browser && <p className="start-tagline">Use your Venice AI API credits and see what each reply costs.</p>}
-      <div className="start-actions">
-        <span>Already have a key?</span>
-        <button type="button" className="btn btn-ghost" onClick={openSettings}>Open Settings</button>
+      <p className="welcome-note">Use your Venice API key to start chatting and see what each reply costs.</p>
+      <div className="welcome-actions">
+        <button type="button" className="btn btn-primary" onClick={openSettings}>I already have a Venice API key</button>
+        <a className="btn btn-ghost" href={support.veniceReferralUrl} target="_blank" rel="noopener noreferrer">Need a key? Get one on Venice</a>
+        <small>This is Josh's referral link. Using it is optional.</small>
       </div>
-      <ol>
-        <li>
-          <div className="start-actions">
-            <strong>Open Venice API settings</strong>
-            <a className="btn btn-primary" href={apiSettings} target="_blank" rel="noopener noreferrer">Get your key</a>
-          </div>
-          <p>Sign in or create a free Venice account.</p>
-          <p>New to Venice? <Link href={support.veniceReferralUrl}>Create a free account with Josh's referral link.</Link></p>
-        </li>
-        <li>Click Generate New API Key, choose Inference Only, and set a small spending limit.</li>
-        <li>Copy the key. Venice only shows it once.</li>
-        <li>Click Settings, paste your key and press Save key. Then start chatting.</li>
-      </ol>
+      <p className="welcome-note">You can also open <Link href={apiSettings}>Venice API settings</Link> directly.</p>
+      <details>
+        <summary>How to set up a key</summary>
+        <ol>
+          <li>Sign in to Venice and open API settings.</li>
+          <li>Click Generate New API Key, choose Inference Only and set a small spending limit.</li>
+          <li>Copy the key. Venice only shows it once.</li>
+          <li>Choose I already have a Venice API key, paste it and press Save key.</li>
+        </ol>
+      </details>
       <button type="button" className="text-link" onClick={openSafety}>Is this safe?</button>
     </section>
   </div>;
@@ -158,7 +120,7 @@ export function Settings({ connected, remembered, failed, save, close, cancel, o
     <h2>Settings</h2>
     {failed && <p className="key-error" role="alert">Could not update key storage. Check your device settings and try again.</p>}
     <label>Venice API key
-      <input ref={field} type="password" autoComplete="off" spellCheck={false} required={!connected} disabled={busy}
+      <input data-popup-focus ref={field} type="password" autoComplete="off" spellCheck={false} required={!connected} disabled={busy}
         pattern="\S+" placeholder={connected ? "Key saved. Paste a new key to replace it." : "Paste your key here"} />
     </label>
     <p>Use an Inference Only key with a spending limit. {browser

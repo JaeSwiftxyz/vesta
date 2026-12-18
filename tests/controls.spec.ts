@@ -12,7 +12,7 @@ for (const width of [390, 1440]) {
     await toggle.focus();
     await page.keyboard.press("Space");
     await expect(toggle).toHaveAttribute("aria-expanded", String(initiallyCollapsed));
-    await expect(page.getByRole("combobox", { name: "Model" })).toHaveCount(initiallyCollapsed ? 1 : 0);
+    await expect(page.getByRole("button", { name: "Instructions", exact: true })).toHaveCount(initiallyCollapsed ? 1 : 0);
     await page.reload();
     await expect(toggle).toHaveAttribute("aria-expanded", String(initiallyCollapsed));
     await page.setViewportSize({ width: width === 390 ? 1440 : 390, height: 900 });

@@ -1,3 +1,7 @@
+import { deepEffort } from "../lib/chatRequest";
+import { PlanError } from "../lib/planErrors";
+import { searchCost } from "../lib/searchCost";
+import type { WebMode } from "../types";
 import { useRef, useState } from "react";
 import { streamChat } from "../api";
 import { replyCostUsd } from "../lib/pricing";
@@ -36,187 +40,130 @@ function toApiMessages(systemPrompt: string, messages: ChatMessage[]): ApiMessag
   return apiMessages;
 }
 
-type CompleteOptions = {
-  model: string;
+type Options = {
+  candidates: string[];
+  auto: boolean;
+  web: WebMode;
+  deep: boolean;
   systemPrompt: string;
-  shown: ChatMessage[];
-  apiSource: ChatMessage[];
+  history: ChatMessage[];
   temperature: number;
   maxTokens: number | null;
-  /** The current Venice model list, used to look up pricing for whichever
-   * model id ends up serving the reply (see servedModelId below), not only
-   * the model that was requested. */
   models: VeniceModel[];
   onMessages: (messages: ChatMessage[]) => void;
   onUsage: (usage: ReplyUsage) => void;
   onSettled?: () => void;
 };
 
+// Never attach this to ChatMessage. Chat messages are saved, exported and sent to Venice.
+export type Thought = { text: string; seconds?: number };
+
 export function useStreamChat() {
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const [thoughts, setThoughts] = useState<Record<string, Thought>>({});
 
   function stop() {
     abortRef.current?.abort();
-    abortRef.current = null;
-    setStreaming(false);
   }
 
-  async function complete(options: CompleteOptions) {
-    setError(null);
-    const assistantMessage: ChatMessage = {
-      id: uid(),
-      role: "assistant",
-      content: "",
-      modelId: options.model,
-      createdAt: Date.now(),
-    };
-    const nextMessages = [...options.shown, assistantMessage];
-    options.onMessages(nextMessages);
-
+  async function complete(options: Options, shown: ChatMessage[]) {
     const controller = new AbortController();
+    if (abortRef.current) return;
     abortRef.current = controller;
+    setError(null);
     setStreaming(true);
-
-    let assembled = "";
-    let recorded = false;
-    let servedModelId: string | undefined;
-    let replyMeta: Pick<ChatMessage, "costUsd" | "costUnknown" | "usage" | "servedModelId"> = {};
-
-    const publish = () => {
-      options.onMessages(
-        nextMessages.map((message) =>
-          message.id === assistantMessage.id
-            ? { ...message, content: assembled, servedModelId, ...replyMeta }
-            : message
-        )
-      );
-    };
-
+    const id = uid();
+    const createdAt = Date.now();
+    const messages = toApiMessages(options.systemPrompt, options.history);
+    let started: number | undefined;
+    let thought = "";
+    let seconds: number | undefined;
+    function publishThought(finished: boolean) {
+      if (!thought) return;
+      started ??= performance.now();
+      if (finished) seconds ??= Math.round((performance.now() - started) / 1000);
+      const value = { text: thought, seconds };
+      setThoughts(previous => ({ ...previous, [id]: value }));
+    }
+    let received = false;
     try {
-      await streamChat({
-        model: options.model,
-        messages: toApiMessages(options.systemPrompt, options.apiSource),
-        temperature: Math.round(options.temperature * 10) / 10,
-        maxTokens: options.maxTokens,
-        signal: controller.signal,
-        handlers: {
-          onDelta: (text) => {
-            assembled += text;
-            publish();
-          },
-          onServedModel: (modelId) => {
-            if (servedModelId) return;
-            servedModelId = modelId;
-            publish();
-          },
-          onUsage: (promptTokens, completionTokens) => {
-            if (recorded) return;
-            recorded = true;
-            // Price using whichever model actually served the reply.
-            // Falls back to the originally requested model id when no
-            // stream chunk ever reported a served model.
-            const pricedModelId = servedModelId || options.model;
-            const pricing = options.models.find((model) => model.id === pricedModelId)?.pricing ?? null;
-            if (pricing) {
-              const costUsd = replyCostUsd(promptTokens, completionTokens, pricing);
-              replyMeta = { costUsd, usage: { promptTokens, completionTokens } };
-              publish();
-              options.onUsage({ promptTokens, completionTokens, costUsd });
-            } else {
-              replyMeta = { costUnknown: true, usage: { promptTokens, completionTokens } };
-              publish();
-              options.onUsage({ promptTokens, completionTokens, costUsd: 0, costUnknown: true });
-            }
-          },
-          onDone: () => {
-            setStreaming(false);
-            abortRef.current = null;
-          },
-          onError: (message) => {
-            setError(message);
-          },
-        },
-      });
-    } catch (err) {
-      if ((err as Error).name === "AbortError") {
-        setStreaming(false);
-        return;
-      }
-      const message = err instanceof Error ? err.message : "Request failed.";
-      setError(message);
-      if (!assembled) {
-        assembled = message;
+      const attempts = options.candidates.slice(0, options.auto ? 3 : 1);
+      for (const model of attempts) {
+        controller.signal.throwIfAborted();
+        const selected = options.models.find(m => m.id === model);
+        const effort = options.deep ? deepEffort(selected) : undefined;
+        const message: ChatMessage = { id, createdAt, modelId: model, webOff: options.web === "off", role: "assistant", content: "" };
+        const publish = () => options.onMessages([...shown, { ...message }]);
         publish();
+        try {
+          const result = await streamChat({
+            model, messages, web: options.web, effort,
+            temperature: options.auto ? undefined : Math.round(options.temperature * 10) / 10,
+            maxTokens: options.auto ? null : options.maxTokens,
+          }, controller.signal, state => {
+            received ||= !!(state.content || state.reasoning || state.usage || state.sources.length || state.searches);
+            if (state.reasoning !== thought || (thought && seconds == null && state.content.trimStart())) {
+              thought = state.reasoning;
+              publishThought(!!state.content.trimStart());
+            }
+            if (message.content !== state.content || message.servedModelId !== state.model ||
+                message.sources !== state.sources) {
+              message.content = state.content;
+              message.servedModelId = state.model;
+              message.sources = state.sources;
+              publish();
+            }
+          });
+          if (model !== attempts[0]) message.fallbackFrom = attempts[0];
+          const served = options.models.find(m => m.id === (result.model || model));
+          const usage = result.usage;
+          const base = usage ? replyCostUsd(usage.promptTokens, usage.completionTokens, served?.pricing) : null;
+          const fees = searchCost(options.web, result.searches);
+          message.completed = !!result.content && !controller.signal.aborted;
+          Object.assign(message, fees);
+          publish();
+          options.onUsage({
+            promptTokens: usage?.promptTokens ?? 0, completionTokens: usage?.completionTokens ?? 0,
+            costUsd: (base ?? 0) + fees.searchFee, costUnknown: base == null,
+          });
+          if (!result.content) {
+            if (!thought) options.onMessages(shown);
+            setError("Venice did not return a final answer. Try again.");
+          }
+          return;
+        } catch (err) {
+          if (err instanceof PlanError && options.auto && !received && !controller.signal.aborted) continue;
+          throw err;
+        }
       }
+      setError("Auto could not find another suitable model included in your Venice plan. Try a different model or change your settings.");
+      options.onMessages(shown);
+    } catch (err) {
+      if (!received) options.onMessages(shown);
+      if (!controller.signal.aborted && (err as Error).name !== "AbortError")
+        setError(err instanceof Error ? err.message : "The reply was interrupted. You can try again.");
     } finally {
+      publishThought(true);
       setStreaming(false);
       abortRef.current = null;
       options.onSettled?.();
     }
   }
 
-  function send(options: {
-    model: string;
-    systemPrompt: string;
-    history: ChatMessage[];
-    userText: string;
-    images?: string[];
-    temperature: number;
-    maxTokens: number | null;
-    models: VeniceModel[];
-    onMessages: (messages: ChatMessage[]) => void;
-    onUsage: (usage: ReplyUsage) => void;
-    onSettled?: () => void;
-  }) {
-    const userMessage: ChatMessage = {
-      id: uid(),
-      role: "user",
-      content: options.userText,
+  function send(options: Options & { userText: string; images?: string[] }) {
+    const user: ChatMessage = {
+      id: uid(), role: "user", createdAt: Date.now(), content: options.userText,
       images: options.images?.length ? options.images : undefined,
-      createdAt: Date.now(),
     };
-    const thread = [...options.history, userMessage];
-    return complete({
-      model: options.model,
-      systemPrompt: options.systemPrompt,
-      shown: thread,
-      apiSource: thread,
-      temperature: options.temperature,
-      maxTokens: options.maxTokens,
-      models: options.models,
-      onMessages: options.onMessages,
-      onUsage: options.onUsage,
-      onSettled: options.onSettled,
-    });
+    const history = [...options.history, user];
+    return complete({ ...options, history }, history);
   }
 
-  function retry(options: {
-    model: string;
-    systemPrompt: string;
-    shown: ChatMessage[];
-    history: ChatMessage[];
-    temperature: number;
-    maxTokens: number | null;
-    models: VeniceModel[];
-    onMessages: (messages: ChatMessage[]) => void;
-    onUsage: (usage: ReplyUsage) => void;
-    onSettled?: () => void;
-  }) {
-    return complete({
-      model: options.model,
-      systemPrompt: options.systemPrompt,
-      shown: options.shown,
-      apiSource: options.history,
-      temperature: options.temperature,
-      maxTokens: options.maxTokens,
-      models: options.models,
-      onMessages: options.onMessages,
-      onUsage: options.onUsage,
-      onSettled: options.onSettled,
-    });
+  function retry(options: Options & { shown: ChatMessage[] }) {
+    return complete(options, options.shown);
   }
 
-  return { streaming, error, setError, send, retry, stop };
+  return { streaming, error, setError, send, retry, stop, thoughts };
 }
