@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { streamChat } from "../api";
 import { replyCostUsd } from "../lib/pricing";
-import type { ChatMessage, ModelPricing, ReplyUsage } from "../types";
+import type { ChatMessage, ReplyUsage, VeniceModel } from "../types";
 
 function uid(): string {
   return crypto.randomUUID();
@@ -43,7 +43,10 @@ type CompleteOptions = {
   apiSource: ChatMessage[];
   temperature: number;
   maxTokens: number | null;
-  pricing?: ModelPricing | null;
+  /** The current Venice model list, used to look up pricing for whichever
+   * model id ends up serving the reply (see servedModelId below), not only
+   * the model that was requested. */
+  models: VeniceModel[];
   onMessages: (messages: ChatMessage[]) => void;
   onUsage: (usage: ReplyUsage) => void;
   onSettled?: () => void;
@@ -78,12 +81,15 @@ export function useStreamChat() {
 
     let assembled = "";
     let recorded = false;
-    let replyMeta: Pick<ChatMessage, "costUsd" | "usage"> = {};
+    let servedModelId: string | undefined;
+    let replyMeta: Pick<ChatMessage, "costUsd" | "costUnknown" | "usage" | "servedModelId"> = {};
 
     const publish = () => {
       options.onMessages(
         nextMessages.map((message) =>
-          message.id === assistantMessage.id ? { ...message, content: assembled, ...replyMeta } : message
+          message.id === assistantMessage.id
+            ? { ...message, content: assembled, servedModelId, ...replyMeta }
+            : message
         )
       );
     };
@@ -100,16 +106,29 @@ export function useStreamChat() {
             assembled += text;
             publish();
           },
+          onServedModel: (modelId) => {
+            if (servedModelId) return;
+            servedModelId = modelId;
+            publish();
+          },
           onUsage: (promptTokens, completionTokens) => {
             if (recorded) return;
             recorded = true;
-            const costUsd = replyCostUsd(promptTokens, completionTokens, options.pricing);
-            replyMeta = {
-              costUsd,
-              usage: { promptTokens, completionTokens },
-            };
-            publish();
-            options.onUsage({ promptTokens, completionTokens, costUsd });
+            // Price using whichever model actually served the reply.
+            // Falls back to the originally requested model id when no
+            // stream chunk ever reported a served model.
+            const pricedModelId = servedModelId || options.model;
+            const pricing = options.models.find((model) => model.id === pricedModelId)?.pricing ?? null;
+            if (pricing) {
+              const costUsd = replyCostUsd(promptTokens, completionTokens, pricing);
+              replyMeta = { costUsd, usage: { promptTokens, completionTokens } };
+              publish();
+              options.onUsage({ promptTokens, completionTokens, costUsd });
+            } else {
+              replyMeta = { costUnknown: true, usage: { promptTokens, completionTokens } };
+              publish();
+              options.onUsage({ promptTokens, completionTokens, costUsd: 0, costUnknown: true });
+            }
           },
           onDone: () => {
             setStreaming(false);
@@ -146,7 +165,7 @@ export function useStreamChat() {
     images?: string[];
     temperature: number;
     maxTokens: number | null;
-    pricing?: ModelPricing | null;
+    models: VeniceModel[];
     onMessages: (messages: ChatMessage[]) => void;
     onUsage: (usage: ReplyUsage) => void;
     onSettled?: () => void;
@@ -166,7 +185,7 @@ export function useStreamChat() {
       apiSource: thread,
       temperature: options.temperature,
       maxTokens: options.maxTokens,
-      pricing: options.pricing,
+      models: options.models,
       onMessages: options.onMessages,
       onUsage: options.onUsage,
       onSettled: options.onSettled,
@@ -180,7 +199,7 @@ export function useStreamChat() {
     history: ChatMessage[];
     temperature: number;
     maxTokens: number | null;
-    pricing?: ModelPricing | null;
+    models: VeniceModel[];
     onMessages: (messages: ChatMessage[]) => void;
     onUsage: (usage: ReplyUsage) => void;
     onSettled?: () => void;
@@ -192,7 +211,7 @@ export function useStreamChat() {
       apiSource: options.history,
       temperature: options.temperature,
       maxTokens: options.maxTokens,
-      pricing: options.pricing,
+      models: options.models,
       onMessages: options.onMessages,
       onUsage: options.onUsage,
       onSettled: options.onSettled,

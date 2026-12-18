@@ -19,6 +19,14 @@ export function formatUsd(amount: number): string {
   return `$${amount.toFixed(4)}`;
 }
 
+/** Shows the same format as formatUsd, but "Unknown" when Vesta could not
+ * price the reply (the served model's rates were not in Venice's model
+ * list). Never shows $0.0000 for an unknown price, since that would read
+ * as free rather than unmeasured. */
+export function formatUsdOrUnknown(amount: number, unknown?: boolean): string {
+  return unknown ? "Unknown" : formatUsd(amount);
+}
+
 export function formatRate(amount: number): string {
   if (!Number.isFinite(amount) || amount <= 0) return "$0";
   const fixed = amount.toFixed(4).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");

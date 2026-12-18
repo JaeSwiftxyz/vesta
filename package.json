@@ -33,6 +33,7 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "test:browser": "playwright test",
+    "test:unit": "node tests/unit.mjs",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {

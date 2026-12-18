@@ -19,18 +19,50 @@ import { useChats } from "./hooks/useChats";
 import { useStreamChat } from "./hooks/useStreamChat";
 import { downloadChatMarkdown } from "./lib/exportChat";
 import { conversationKey, estimateConversationTokens } from "./lib/tokens";
-import { formatBalanceAmount } from "./lib/pricing";
-import type { ChatSession, ReplyUsage, VeniceModel } from "./types";
+import { formatBalanceAmount, formatUsd } from "./lib/pricing";
+import { AUTO_MODEL_ID, chooseAutoModel, isAutoSentinelSafe } from "./lib/autoRouter";
+import { ceilingVerdict, estimateRequestCostUsd, totalImageCount } from "./lib/priceCeiling";
+import type { AutoIntent, CeilingVerdict, ChatSession, PriceCeilingSettings, ReplyUsage, VeniceModel } from "./types";
 
 const FALLBACK_DEFAULT = "deepseek-v4-1-flash-1017-uncensored";
 const CONTROLS_PREFERENCE = "venice-chat-controls-collapsed";
 const COMPACT_CONTROLS = "(max-width: 768px)";
+// New storage key for Phase 1's optional price ceiling. Does not reuse or
+// rename any existing key.
+const PRICE_CEILING_PREFERENCE = "venice-chat-price-ceiling";
+const DEFAULT_AUTO_INTENT: AutoIntent = { needsCodeOrReasoning: false, lessRestrictive: false };
+const DEFAULT_PRICE_CEILING: PriceCeilingSettings = { enabled: false, maxUsd: 0 };
 
 function readControlsPreference() {
   try {
     const value = localStorage.getItem(CONTROLS_PREFERENCE);
     if (value === "true" || value === "false") return value === "true";
   } catch { /* The responsive default also works without storage. */ }
+}
+
+function readPriceCeilingPreference(): PriceCeilingSettings {
+  try {
+    const raw = localStorage.getItem(PRICE_CEILING_PREFERENCE);
+    if (!raw) return DEFAULT_PRICE_CEILING;
+    const parsed = JSON.parse(raw) as Partial<PriceCeilingSettings>;
+    const enabled = parsed.enabled === true;
+    const maxUsd = Number.isFinite(parsed.maxUsd) && (parsed.maxUsd as number) >= 0 ? (parsed.maxUsd as number) : 0;
+    return { enabled, maxUsd };
+  } catch {
+    return DEFAULT_PRICE_CEILING;
+  }
+}
+
+// Plain English explanation shown in the banner when the price ceiling
+// stops a message from sending. Estimates stay clearly separate from
+// Venice's own exact charges, per the Phase 1 cost badge wording.
+function describeCeilingBlock(verdict: CeilingVerdict, autoSelected: boolean): string {
+  if (verdict.ok) return "";
+  if (verdict.kind === "unknown-pricing") {
+    const subject = autoSelected ? "the model Auto would use" : "this model";
+    return `This message was not sent. Vesta could not find a price for ${subject}, so it cannot check your price ceiling. Turn off the price ceiling, or pick a specific model instead.`;
+  }
+  return `This message was not sent. Its estimated cost is about ${formatUsd(verdict.estimatedUsd)}, which is more than your price ceiling of ${formatUsd(verdict.ceilingUsd)}. Raise the price ceiling, write a shorter message, remove an image, or pick a cheaper model.`;
 }
 
 export default function App() {
@@ -54,6 +86,15 @@ export default function App() {
   const [controlsPreference, setControlsPreference] = useState(readControlsPreference);
   const [compactControls, setCompactControls] = useState(() => matchMedia(COMPACT_CONTROLS).matches);
   const controlsCollapsed = controlsPreference ?? compactControls;
+  const [images, setImages] = useState<string[]>([]);
+  const [priceCeiling, setPriceCeiling] = useState<PriceCeilingSettings>(readPriceCeilingPreference);
+
+  function updatePriceCeiling(next: PriceCeilingSettings) {
+    setPriceCeiling(next);
+    try {
+      localStorage.setItem(PRICE_CEILING_PREFERENCE, JSON.stringify(next));
+    } catch { /* The ceiling still works for this session without storage. */ }
+  }
 
   useEffect(() => {
     const media = matchMedia(COMPACT_CONTROLS);
@@ -202,8 +243,11 @@ export default function App() {
     return models.find((m) => m.id === id) || null;
   }, [models, activeChat?.model, defaultModel]);
 
+  const autoSelected = (activeChat?.model || defaultModel) === AUTO_MODEL_ID && isAutoSentinelSafe(models);
+
   useEffect(() => {
     if (!ready || !activeChat || !models.length) return;
+    if (activeChat.model === AUTO_MODEL_ID && isAutoSentinelSafe(models)) return;
     const exists = models.some((m) => m.id === activeChat.model);
     if (!exists) updateActive({ model: defaultModel });
   }, [ready, activeChat, models, defaultModel, updateActive]);
@@ -214,7 +258,7 @@ export default function App() {
     : item.id === activeChat.presetId) : undefined;
   const edited = Boolean(preset && preset.prompt !== activeChat?.systemPrompt);
   const presetLabel = preset ? preset.name + (edited ? " (edited)" : "") : "Custom";
-  const modelLabel = hasKey ? selectedModel?.name || activeChat?.model || defaultModel : "Connect your key";
+  const modelLabel = hasKey ? (autoSelected ? "Auto" : selectedModel?.name || activeChat?.model || defaultModel) : "Connect your key";
   const usdLabel = balance.usd == null ? "USD unavailable" : `$${formatBalanceAmount(balance.usd)} USD`;
   const controlsLabel = controlsCollapsed ? "Show controls" : "Hide controls";
 
@@ -234,26 +278,64 @@ export default function App() {
     setBalanceTick((n) => n + 1);
   }
 
-  function sendMessage(text: string, images: string[], opener?: HTMLElement) {
+  function sendMessage(text: string, newImages: string[], opener?: HTMLElement) {
     if (!activeChat) return false;
     if (standalone && !hasKey) {
       pendingDraft.current = { chatId: activeChat.id, confirmed: false };
       openSettings(opener);
       return false;
     }
-    const model = selectedModel ?? (standalone ? models.find((item) => item.id === defaultModel) : null);
+
+    let resolvedModelId: string;
+    if (autoSelected) {
+      const imageCount = totalImageCount(activeChat.messages, newImages.length);
+      const route = chooseAutoModel(models, {
+        imageCount,
+        needsCodeOrReasoning: Boolean(activeChat.autoIntent?.needsCodeOrReasoning),
+        lessRestrictive: Boolean(activeChat.autoIntent?.lessRestrictive),
+      });
+      if (!route.modelId) {
+        setError(route.reason);
+        return false;
+      }
+      resolvedModelId = route.modelId;
+    } else {
+      const model = selectedModel ?? (standalone ? models.find((item) => item.id === defaultModel) : null);
+      resolvedModelId = standalone && model ? model.id : activeChat.model || defaultModel;
+    }
+
+    if (priceCeiling.enabled) {
+      const resolvedModel = models.find((item) => item.id === resolvedModelId) || null;
+      const estimate = estimateRequestCostUsd(
+        {
+          systemPrompt: activeChat.systemPrompt,
+          messages: activeChat.messages,
+          draftText: text,
+          pendingImageCount: newImages.length,
+          maxTokens: activeChat.maxTokens ?? null,
+        },
+        resolvedModel
+      );
+      const verdict = ceilingVerdict(estimate, priceCeiling.maxUsd);
+      if (!verdict.ok) {
+        setError(describeCeilingBlock(verdict, autoSelected));
+        return false;
+      }
+    }
+
     pendingDraft.current = null;
     setDraft("");
+    setImages([]);
     maybeAutoTitle(text);
     void send({
-      model: standalone && model ? model.id : activeChat.model || defaultModel,
+      model: resolvedModelId,
       systemPrompt: activeChat.systemPrompt,
       history: activeChat.messages,
       userText: text,
-      images,
+      images: newImages,
       temperature: activeChat.temperature ?? 0.7,
       maxTokens: activeChat.maxTokens ?? null,
-      pricing: model?.pricing ?? null,
+      models,
       onMessages: setMessages,
       onUsage: recordUsage,
       onSettled: settle,
@@ -261,7 +343,7 @@ export default function App() {
     return true;
   }
 
-  const sendSavedDraft = useEffectEvent(() => sendMessage(draft.trim(), []));
+  const sendSavedDraft = useEffectEvent(() => sendMessage(draft.trim(), images));
   useEffect(() => {
     const pending = pendingDraft.current;
     if (!pending) return;
@@ -383,6 +465,7 @@ export default function App() {
             <BalanceBadge usd={balance.usd} diem={balance.diem} needsKey={standalone && !hasKey} />
             <CostBadge
               lastReplyUsd={activeChat?.lastReplyUsd ?? null}
+              lastReplyCostUnknown={activeChat?.lastReplyCostUnknown}
               chatUsd={activeChat?.spentUsd || 0}
               allTimeUsd={totalUsd}
               hasReply={Boolean(activeChat?.messages.some((message) => message.role === "assistant"))}
@@ -444,7 +527,7 @@ export default function App() {
                 history,
                 temperature: activeChat.temperature ?? 0.7,
                 maxTokens: activeChat.maxTokens ?? null,
-                pricing: models.find((model) => model.id === modelId)?.pricing ?? null,
+                models,
                 onMessages: setMessages,
                 onUsage: recordUsage,
                 onSettled: settle,
@@ -461,7 +544,14 @@ export default function App() {
             setDraft(text);
           }}
           streaming={streaming}
-          supportsVision={Boolean(selectedModel?.supportsVision)}
+          supportsVision={autoSelected || Boolean(selectedModel?.supportsVision)}
+          images={images}
+          onImagesChange={setImages}
+          isAuto={autoSelected}
+          autoIntent={activeChat?.autoIntent ?? DEFAULT_AUTO_INTENT}
+          onAutoIntent={(intent) => updateActive({ autoIntent: intent })}
+          priceCeiling={priceCeiling}
+          onPriceCeiling={updatePriceCeiling}
           tokenText={meter.text}
           tokenWarn={meter.warn}
           temperature={activeChat?.temperature ?? 0.7}

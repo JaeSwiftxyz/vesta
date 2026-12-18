@@ -69,6 +69,37 @@ function isUncensored(model) {
   return blob.includes("uncensored") || blob.includes("abliterated");
 }
 
+// Venice documents model_spec.privacy as "private" or "anonymized". Keep the
+// raw value rather than guessing; unknown or missing values are treated as
+// "unknown" so callers never silently assume a model is private.
+function extractPrivacy(model) {
+  const raw = model?.model_spec?.privacy;
+  return raw === "private" || raw === "anonymized" ? raw : "unknown";
+}
+
+// Keep Venice's own capability booleans as-is (supportsVision,
+// supportsReasoning, optimizedForCode, supportsMultipleImages,
+// supportsFunctionCalling, supportsWebSearch, supportsE2EE,
+// supportsTeeAttestation, and any others Venice adds). Nothing here invents
+// a capability Venice did not report.
+function extractCapabilities(model) {
+  const caps = model?.model_spec?.capabilities;
+  if (!caps || typeof caps !== "object") return {};
+  const out = {};
+  for (const [key, value] of Object.entries(caps)) {
+    if (typeof value === "boolean" || typeof value === "string") out[key] = value;
+  }
+  return out;
+}
+
+// Traits are kept for reference/display only (Venice's documented examples
+// are role labels like "default" or "fastest"), never used to decide Auto
+// routing eligibility since there is no documented, stable trait taxonomy.
+function extractTraits(model) {
+  const traits = model?.model_spec?.traits;
+  return Array.isArray(traits) ? traits.filter((t) => typeof t === "string") : [];
+}
+
 function extractPricing(model) {
   const pricing = model?.model_spec?.pricing || {};
   const extended = pricing?.extended;
@@ -99,6 +130,9 @@ export function normalizeModelList(list) {
       uncensored: isUncensored(model),
       contextTokens: Number.isFinite(context) && context > 0 ? context : 0,
       pricing: extractPricing(model),
+      privacy: extractPrivacy(model),
+      capabilities: extractCapabilities(model),
+      traits: extractTraits(model),
     };
   });
 

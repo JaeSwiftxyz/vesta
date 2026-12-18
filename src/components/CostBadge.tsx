@@ -1,24 +1,30 @@
-import { formatUsd } from "../lib/pricing";
+import { formatUsdOrUnknown, formatUsd } from "../lib/pricing";
 import { InfoTip } from "./InfoTip";
 
 export function CostBadge({
   lastReplyUsd,
+  lastReplyCostUnknown,
   chatUsd,
   allTimeUsd,
   hasReply,
 }: {
   lastReplyUsd: number | null;
+  lastReplyCostUnknown?: boolean;
   chatUsd: number;
   allTimeUsd: number;
   hasReply: boolean;
 }) {
   const last =
-    lastReplyUsd == null ? (hasReply ? "Not recorded" : "None yet") : formatUsd(lastReplyUsd);
+    lastReplyUsd == null
+      ? hasReply
+        ? "Not recorded"
+        : "None yet"
+      : formatUsdOrUnknown(lastReplyUsd, lastReplyCostUnknown);
   return (
     <div className="cost-badge">
       <div className="stat-heading">
         <span>Estimated cost</span>
-        <InfoTip label="Estimated cost" stat text="Estimates based on Venice's listed model prices. Last reply is your most recent answer, This chat is this conversation, All time is everything saved on this device. Your exact charges are on your Venice account." />
+        <InfoTip label="Estimated cost" stat text="Estimates based on Venice's listed model prices. Last reply is your most recent answer, This chat is this conversation, All time is everything saved on this device. Unknown means Vesta could not find a price for the model that replied. Your exact charges are on your Venice account." />
       </div>
       <CostLine label="Last reply" value={last} />
       <CostLine label="This chat" value={formatUsd(chatUsd)} />

@@ -40,7 +40,7 @@ export function ChatWindow({
         <MessageBubble key={m.id} message={m} />
       ))}
       {!streaming && last?.role === "assistant" && last.content && (
-        <RetryRow key={last.id} models={models} currentModel={last.modelId} onRetry={onRetry} />
+        <RetryRow key={last.id} models={models} currentModel={last.servedModelId || last.modelId} onRetry={onRetry} />
       )}
       <div ref={endRef} />
     </div>

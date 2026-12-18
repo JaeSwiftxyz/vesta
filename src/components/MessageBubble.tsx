@@ -57,11 +57,12 @@ function extractCode(node: ReactNode): { text: string; className?: string } {
 export function MessageBubble({ message }: { message: ChatMessage }) {
   const [copied, setCopied] = useState(false);
   const isUser = message.role === "user";
+  const answeredBy = message.servedModelId || message.modelId;
 
   return (
     <article className={`bubble ${isUser ? "user" : "assistant"}`}>
       <div className="bubble-meta">
-        <span className="bubble-who">{isUser ? "You" : message.modelId || "Venice"}</span>
+        <span className="bubble-who">{isUser ? "You" : answeredBy || "Venice"}</span>
         {!isUser && message.content && (
           <button
             type="button"

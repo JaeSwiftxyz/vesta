@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import type { AutoIntent, PriceCeilingSettings } from "../types";
 import { InfoTip } from "./InfoTip";
 
 export function Composer({
   disabled,
   streaming,
   supportsVision,
+  images,
+  onImagesChange,
+  isAuto,
+  autoIntent,
+  onAutoIntent,
+  priceCeiling,
+  onPriceCeiling,
   text,
   onText,
   onSend,
@@ -19,6 +27,13 @@ export function Composer({
   disabled?: boolean;
   streaming: boolean;
   supportsVision: boolean;
+  images: string[];
+  onImagesChange: (images: string[]) => void;
+  isAuto: boolean;
+  autoIntent: AutoIntent;
+  onAutoIntent: (intent: AutoIntent) => void;
+  priceCeiling: PriceCeilingSettings;
+  onPriceCeiling: (settings: PriceCeilingSettings) => void;
   text: string;
   onText: (value: string) => void;
   onSend: (text: string, images: string[], opener: HTMLElement) => boolean;
@@ -30,13 +45,24 @@ export function Composer({
   onTemperature: (value: number) => void;
   onMaxTokens: (value: number | null) => void;
 }) {
-  const [images, setImages] = useState<string[]>([]);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Mirrors the images prop for use inside FileReader callbacks, so two or
+  // more images chosen at once (or two quick attach actions) merge
+  // correctly instead of racing against each other.
+  const imagesRef = useRef(images);
 
   useEffect(() => {
-    if (!supportsVision) setImages([]);
+    imagesRef.current = images;
+  }, [images]);
+
+  // Clears attachments when the active model (or Auto) stops supporting
+  // vision, matching the existing behavior this replaces. Deliberately
+  // keyed only on supportsVision so a user's own image removal is not
+  // immediately re-triggered by this effect.
+  useEffect(() => {
+    if (!supportsVision && images.length) onImagesChange([]);
   }, [supportsVision]);
 
   useEffect(() => {
@@ -52,7 +78,9 @@ export function Composer({
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === "string") {
-          setImages((prev) => [...prev, reader.result as string].slice(0, 4));
+          const next = [...imagesRef.current, reader.result as string].slice(0, 4);
+          imagesRef.current = next;
+          onImagesChange(next);
         }
       };
       reader.readAsDataURL(file);
@@ -63,8 +91,12 @@ export function Composer({
     const trimmed = text.trim();
     if (!trimmed && !images.length) return;
     if (disabled || streaming) return;
-    if (onSend(trimmed || "What do you see in this image?", images, opener)) setImages([]);
+    if (onSend(trimmed || "What do you see in this image?", images, opener)) onImagesChange([]);
   }
+
+  const imageTip = isAuto
+    ? "Attach up to 4 images. Auto will pick a model that can read images."
+    : "Attach up to 4 images. Only works with vision models.";
 
   return (
     <div
@@ -134,6 +166,75 @@ export function Composer({
                 }}
               />
             </label>
+
+            {isAuto && (
+              <div className="auto-options" role="group" aria-label="Auto options">
+                <div className="auto-option-row">
+                  <label className="auto-toggle">
+                    <input
+                      type="checkbox"
+                      checked={autoIntent.needsCodeOrReasoning}
+                      onChange={(e) => onAutoIntent({ ...autoIntent, needsCodeOrReasoning: e.target.checked })}
+                    />
+                    Code or reasoning
+                  </label>
+                  <InfoTip
+                    label="Code or reasoning"
+                    text="Off by default. When on, Auto prefers a private model built for code or step by step reasoning."
+                  />
+                </div>
+                <div className="auto-option-row">
+                  <label className="auto-toggle">
+                    <input
+                      type="checkbox"
+                      checked={autoIntent.lessRestrictive}
+                      onChange={(e) => onAutoIntent({ ...autoIntent, lessRestrictive: e.target.checked })}
+                    />
+                    Less restrictive
+                  </label>
+                  <InfoTip
+                    label="Less restrictive"
+                    text="Off by default. When on, Auto prefers one of Venice's uncensored models."
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="ceiling-row">
+              <label className="auto-toggle">
+                <input
+                  type="checkbox"
+                  checked={priceCeiling.enabled}
+                  onChange={(e) => onPriceCeiling({ ...priceCeiling, enabled: e.target.checked })}
+                />
+                Set a price ceiling
+              </label>
+              {priceCeiling.enabled && (
+                <label className="ceiling-amount">
+                  <span className="field-label">Most I want this message to cost</span>
+                  <span className="ceiling-input-wrap">
+                    <span aria-hidden="true">$</span>
+                    <input
+                      className="text-input narrow"
+                      type="number"
+                      min={0}
+                      step={0.01}
+                      inputMode="decimal"
+                      aria-label="Price ceiling in US dollars"
+                      value={priceCeiling.maxUsd || ""}
+                      onChange={(e) => {
+                        const next = Number(e.target.value);
+                        onPriceCeiling({ ...priceCeiling, maxUsd: Number.isFinite(next) && next >= 0 ? next : 0 });
+                      }}
+                    />
+                  </span>
+                </label>
+              )}
+              <InfoTip
+                label="Price ceiling"
+                text="Optional. Stop a message from sending if it is likely to cost more than this amount. Off by default. This is an estimate before sending, not your exact Venice charge."
+              />
+            </div>
           </div>
         )}
       </div>
@@ -147,7 +248,7 @@ export function Composer({
                 type="button"
                 className="icon-btn"
                 aria-label="Remove image"
-                onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
+                onClick={() => onImagesChange(images.filter((_, idx) => idx !== i))}
               >
                 ×
               </button>
@@ -179,7 +280,7 @@ export function Composer({
               >
                 Image
               </button>
-              <InfoTip label="Image" text="Attach up to 4 images. Only works with vision models." />
+              <InfoTip label="Image" text={imageTip} />
             </div>
           </>
         )}

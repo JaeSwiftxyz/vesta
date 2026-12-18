@@ -25,6 +25,7 @@ export function Help() {
             Models without it are <span className="text-only">text-only</span>. The
             Image button only works on <code>[vision]</code> models.
           </p>
+          <p>Auto picks a Venice private-tier model based on your request. You can still pick a specific model instead.</p>
         </div>
         <div className="help-section">
           <h3>Chat controls</h3>

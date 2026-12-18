@@ -27,6 +27,10 @@ export async function fetchHealth(): Promise<{ ok: boolean; hasKey: boolean; rem
 export type StreamHandlers = {
   onDelta: (text: string) => void;
   onUsage: (promptTokens: number, completionTokens: number) => void;
+  /** Called at most once, the first time a stream chunk reports which
+   * concrete model Venice actually used to serve this reply. May never
+   * fire if Venice never includes a model field in any chunk. */
+  onServedModel?: (modelId: string) => void;
   onDone: () => void;
   onError: (message: string) => void;
 };
@@ -77,6 +81,7 @@ export async function streamChat(options: {
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let servedModelReported = false;
 
   while (true) {
     const { done, value } = await reader.read();
@@ -98,6 +103,7 @@ export async function streamChat(options: {
 
       try {
         const json = JSON.parse(payload) as {
+          model?: string;
           choices?: Array<{ delta?: { content?: string } }>;
           usage?: {
             prompt_tokens?: number;
@@ -106,6 +112,10 @@ export async function streamChat(options: {
             completionTokens?: number;
           };
         };
+        if (!servedModelReported && typeof json.model === "string" && json.model) {
+          servedModelReported = true;
+          options.handlers.onServedModel?.(json.model);
+        }
         const delta = json.choices?.[0]?.delta?.content;
         if (delta) options.handlers.onDelta(delta);
         if (json.usage) {

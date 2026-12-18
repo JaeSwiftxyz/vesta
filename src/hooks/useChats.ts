@@ -124,6 +124,7 @@ export function useChats(defaultModel: string) {
             ? {
                 ...message,
                 costUsd: delta.costUsd,
+                costUnknown: delta.costUnknown,
                 usage: {
                   promptTokens: delta.promptTokens,
                   completionTokens: delta.completionTokens,
@@ -138,8 +139,12 @@ export function useChats(defaultModel: string) {
             promptTokens: usage.promptTokens + delta.promptTokens,
             completionTokens: usage.completionTokens + delta.completionTokens,
           },
+          // Unknown-priced replies add 0 to the running totals, since
+          // there is no known rate to add. The last reply badge still
+          // shows "Unknown" rather than $0, see lastReplyCostUnknown.
           spentUsd: (c.spentUsd || 0) + delta.costUsd,
           lastReplyUsd: delta.costUsd,
+          lastReplyCostUnknown: delta.costUnknown,
           meterTokens: delta.promptTokens + delta.completionTokens,
           meterKey: conversationKey(c.systemPrompt, messages),
           updatedAt: Date.now(),
