@@ -26,9 +26,13 @@ export function ModelSelect({ models, value, onChange, disabled }: {
     return (m.name + " " + m.id).toLowerCase().includes(search.trim().toLowerCase());
   });
 
-  function select(id: string) {
+  function close() {
     panel.current?.hidePopover();
     trigger.current?.focus();
+  }
+
+  function select(id: string) {
+    close();
     onChange(id);
   }
 
@@ -50,8 +54,7 @@ export function ModelSelect({ models, value, onChange, disabled }: {
       onKeyDown={event => {
         if (event.key === "Escape") {
           event.preventDefault();
-          panel.current?.hidePopover();
-          trigger.current?.focus();
+          close();
         }
         if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
         event.preventDefault();
@@ -59,7 +62,10 @@ export function ModelSelect({ models, value, onChange, disabled }: {
         const index = rows.indexOf(document.activeElement as HTMLButtonElement);
         rows[(index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus();
       }}>
-      <strong>Choose a model</strong>
+      <div className="picker-heading">
+        <strong>Choose a model</strong>
+        <button type="button" className="icon-btn panel-close" aria-label="Close panel" onClick={close}>×</button>
+      </div>
       {isAutoSentinelSafe(models) && <button className="model-row" aria-pressed={auto} onClick={() => select(AUTO_MODEL_ID)}>
         Auto<small>Choose the best fit for this message</small>
       </button>}

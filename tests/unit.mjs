@@ -97,7 +97,7 @@ function model(overrides) {
     id: "model",
     name: "Model",
     supportsVision: false,
-    uncensored: false,
+    uncensored: true,
     privacy: "private",
     capabilities: {},
     traits: [],
@@ -192,13 +192,13 @@ test("chooseAutoModel honors the explicit code-or-reasoning toggle using capabil
   assert.equal(on.modelId, "coder");
 });
 
-test("Only Venice's boolean flag marks a model uncensored", () => {
+test("Venice model metadata recognizes explicit flags, traits and names", () => {
   const { models } = normalizeModelList([
     { id: "plain", model_spec: { uncensored: true } },
     { id: "uncensored", model_spec: { traits: ["most_uncensored"], name: "Abliterated" } },
     { id: "other", model_spec: { uncensored: "true" } },
   ]);
-  assert.deepEqual(models.filter(m => m.uncensored).map(m => m.id), ["plain"]);
+  assert.deepEqual(models.filter(m => m.uncensored).map(m => m.id), ["plain", "uncensored"]);
 });
 
 test("chooseAutoModel reports no match when no private model exists at all", () => {
@@ -317,3 +317,4 @@ import "./video-spend.mjs";
 import "./video-history.mjs";
 import "./attachments.mjs";
 import "./pdf-text.mjs";
+import "./v1-3.mjs";

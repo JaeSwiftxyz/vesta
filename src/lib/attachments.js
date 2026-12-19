@@ -1,12 +1,11 @@
 // Pure helpers for chat file attachments. Everything here runs on the user's
 // device. Plain JavaScript so Node unit tests can import it directly.
 
-export const MAX_FILES = 4;
+export const MAX_FILES = 8;
 export const MAX_IMAGES = 4;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
-// About 375k tokens. Larger than this cannot fit in any current model.
+// Bounds PDF text extraction. Other files are limited by MAX_FILE_BYTES.
 export const MAX_TOTAL_CHARS = 1_500_000;
-export const WARN_TOKENS = 50_000;
 
 export const TEXT_EXTENSIONS = [
   ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".xml", ".yaml", ".yml", ".log", ".html", ".css",
@@ -73,7 +72,7 @@ const nextId = () => `file-${Date.now().toString(36)}-${(counter++).toString(36)
  * Never throws for bad input. `extractPdf` receives an ArrayBuffer and returns
  * { text, note? }, throwing AttachmentError with a plain English message.
  */
-export async function readAttachment(file, { extractPdf } = {}) {
+export async function readAttachment(file, { extractPdf, analyze } = {}) {
   const name = file.name || "file";
   const kind = fileKind(name, file.type);
   if (kind !== "text" && kind !== "pdf") return { ok: false, error: unsupportedMessage(name) };
@@ -91,11 +90,14 @@ export async function readAttachment(file, { extractPdf } = {}) {
       text = decodeText(buffer, name);
       if (!text.trim()) throw new AttachmentError(`${name} is empty.`);
     }
-    if (text.length > MAX_TOTAL_CHARS) {
+    if (kind === "pdf" && text.length > MAX_TOTAL_CHARS) {
       throw new AttachmentError(`${name} has about ${formatCount(roughTokens(text.length))} tokens, which is more than Vesta can send. Attach a smaller file or part of it.`);
     }
+    const id = nextId();
+    const analysis = await analyze?.({ id, name, text });
     return { ok: true, attachment: {
-      id: nextId(), name, size: file.size, kind, text, chars: text.length, tokens: roughTokens(text.length),
+      id, name, size: file.size, kind, text, chars: text.length, tokens: roughTokens(text.length),
+      ...(analysis && { analysis }),
       ...(note && { note }),
     } };
   } catch (err) {
@@ -113,25 +115,10 @@ export function addAttachments(current, incoming) {
       errors.push(`You can attach up to ${MAX_FILES} files to one message.`);
       break;
     }
-    if (next.some(f => f.name === item.name && f.size === item.size)) continue;
-    const chars = next.reduce((sum, f) => sum + f.chars, 0) + item.chars;
-    if (chars > MAX_TOTAL_CHARS) {
-      errors.push(`${item.name} was not added. Together your files would be more than Vesta can send in one message.`);
-      continue;
-    }
+    if (next.some(f => f.name === item.name && f.size === item.size && f.text === item.text)) continue;
     next.push(item);
   }
   return { files: next, errors: [...new Set(errors)] };
-}
-
-export const totalFileChars = files => files.reduce((sum, f) => sum + f.chars, 0);
-
-/** A plain English heads up when attached text will use many credits, else "". */
-export function creditWarning(files) {
-  const tokens = roughTokens(totalFileChars(files));
-  return tokens > WARN_TOKENS
-    ? `Your files add about ${tokens.toLocaleString()} tokens. This message will use more credits than usual.`
-    : "";
 }
 
 export const defaultPrompt = (imageCount, fileCount) =>
@@ -163,4 +150,6 @@ export function buildMessageText(userText, files = [], missing = []) {
 }
 
 /** Metadata saved with a sent message. The file text itself is never saved. */
-export const attachmentInfo = f => ({ id: f.id, name: f.name, size: f.size, kind: f.kind, chars: f.chars, tokens: f.tokens });
+export const attachmentInfo = f => ({ id: f.id, name: f.name, size: f.size, kind: f.kind, chars: f.chars, tokens: f.tokens,
+  ...(f.analysis?.table && { rows: f.analysis.table.rowCount, columns: f.analysis.table.columns.length }),
+});

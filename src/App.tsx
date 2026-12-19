@@ -22,11 +22,11 @@ import { useBalance, usePresets, useSpend } from "./hooks/useAccount";
 import { useChats } from "./hooks/useChats";
 import { useStreamChat } from "./hooks/useStreamChat";
 import { downloadChatMarkdown } from "./lib/exportChat";
-import { conversationKey, estimateConversationTokens } from "./lib/tokens";
-import { defaultPrompt, totalFileChars } from "./lib/attachments.js";
-import type { AttachedFile } from "./lib/attachments.js";
+import { addAttachments, defaultPrompt } from "./lib/attachments.js";
+import type { AttachedFile, AttachmentInfo } from "./lib/attachments.js";
 import { ENTER_SENDS_KEY } from "./lib/enterKey.js";
-import { expandedContent } from "./lib/fileContext";
+import { contextForTurn, filesForMessage, forgetFiles } from "./lib/fileContext";
+import { ceilingWarning, estimateInputCostUsd, estimateRequestCostUsd, estimateRequestPromptTokens, formatInputEstimate } from "./lib/priceCeiling";
 import { formatBalanceAmount } from "./lib/pricing";
 import { AUTO_MODEL_ID, chooseAutoModel, isAutoSentinelSafe } from "./lib/autoRouter";
 import type { AutoIntent, ChatMessage, ChatSession, PriceCeilingSettings, ReplyUsage, VeniceModel } from "./types";
@@ -39,6 +39,7 @@ const COMPACT_CONTROLS = "(max-width: 768px)";
 const PRICE_CEILING_PREFERENCE = "venice-chat-price-ceiling";
 const DEFAULT_AUTO_INTENT: AutoIntent = { needsCodeOrReasoning: false };
 const DEFAULT_PRICE_CEILING: PriceCeilingSettings = { enabled: false, maxUsd: 0 };
+const NO_FILES: AttachedFile[] = [];
 
 function readControlsPreference() {
   try {
@@ -91,7 +92,9 @@ export default function App() {
   const [compactControls, setCompactControls] = useState(() => matchMedia(COMPACT_CONTROLS).matches);
   const controlsCollapsed = controlsPreference ?? compactControls;
   const [images, setImages] = useState<string[]>([]);
-  const [files, setFiles] = useState<AttachedFile[]>([]);
+  const [draftFiles, setDraftFiles] = useState<Record<string, AttachedFile[]>>({});
+  const draftFilesRef = useRef(draftFiles);
+  const deletedChats = useRef(new Set<string>());
   const [enterSends, setEnterSends] = useState(readEnterSends);
 
   function updateEnterSends(next: boolean) {
@@ -138,6 +141,23 @@ export default function App() {
     appendUsage,
     maybeAutoTitle,
   } = useChats(defaultModel);
+  const files = (activeId && draftFiles[activeId]) || NO_FILES;
+
+  function setFiles(next: AttachedFile[], chatId = activeId) {
+    if (!chatId) return;
+    const updated = { ...draftFilesRef.current };
+    if (next.length) updated[chatId] = next;
+    else delete updated[chatId];
+    draftFilesRef.current = updated;
+    setDraftFiles(updated);
+  }
+
+  function addFiles(incoming: AttachedFile[]) {
+    if (!activeId || deletedChats.current.has(activeId)) return [];
+    const result = addAttachments(draftFilesRef.current[activeId] ?? NO_FILES, incoming);
+    setFiles(result.files, activeId);
+    return result.errors;
+  }
 
   const { streaming, error, setError, send, retry, stop, thoughts } = useStreamChat();
   const balance = useBalance(balanceTick, !standalone || hasKey === true);
@@ -280,7 +300,13 @@ export default function App() {
     instructionsButton.current?.focus({ preventScroll: true });
   }
 
-  const meter = useMemo(() => describeTokens(activeChat, selectedModel), [activeChat, selectedModel]);
+  const draftText = draft.trim() || (images.length || files.length ? defaultPrompt(images.length, files.length) : "");
+  const meter = useMemo(() => {
+    if (!activeChat || (!draftText && !activeChat.messages.length && !activeChat.systemPrompt.trim())) return;
+    const plan = planTurn(activeChat, models, priceCeiling, activeChat.messages, draftText, images.length, files,
+      autoSelected ? undefined : activeChat.model);
+    return describeTokens(plan, models.find(model => model.id === plan.route.estimateModelId) ?? selectedModel);
+  }, [activeChat, draftText, images.length, files, models, selectedModel, priceCeiling, autoSelected]);
 
   function recordUsage(usage: ReplyUsage) {
     appendUsage(usage);
@@ -293,31 +319,18 @@ export default function App() {
 
   const intent = activeChat?.autoIntent ?? DEFAULT_AUTO_INTENT;
 
-  const deep = intent.needsCodeOrReasoning;
-
-  function prepare(history: ChatMessage[], draftText: string, pendingImageCount: number, pendingFileChars: number, manualId?: string) {
+  function prepare(history: ChatMessage[], text: string, imageCount: number, pending: AttachmentInfo[], manualId?: string) {
     if (!activeChat) return;
-    if (manualId && deep && !deepEffort(models.find(m => m.id === manualId))) {
+    const { route, request } = planTurn(activeChat, models, priceCeiling, history, text, imageCount, pending, manualId);
+    if (manualId && request.deep && !deepEffort(models.find(m => m.id === manualId))) {
       setError("This model does not offer extra thinking time. Turn Deep off or choose another model.");
       return;
     }
-    const web = effectiveWeb(intent.web ?? "auto", draftText);
-    const systemPrompt = manualId ? activeChat.systemPrompt : [
-      activeChat.systemPrompt,
-      "Keep simple answers brief. When useful, organize comparisons, steps, targets or multi-part answers with clear headings and Markdown tables.",
-    ].filter(Boolean).join("\n\n");
-    const route = chooseAutoModel(models, {
-      ...intent, web, manualId, draftText, pendingImageCount, pendingFileChars,
-      messages: history.map(message => ({ ...message, content: expandedContent(message) })),
-      systemPrompt,
-      maxTokens: manualId ? activeChat.maxTokens : null,
-      ceiling: priceCeiling.enabled ? priceCeiling.maxUsd : undefined,
-    });
     if (!route.modelId) {
       setError(route.reason);
       return;
     }
-    return { auto: !manualId, candidates: route.candidates, web, deep, systemPrompt };
+    return { ...request, auto: !manualId, candidates: route.candidates, refusalCandidates: route.refusalCandidates };
   }
 
   function sendMessage(text: string, newImages: string[], newFiles: AttachedFile[], opener?: HTMLElement) {
@@ -328,7 +341,7 @@ export default function App() {
       return false;
     }
 
-    const plan = prepare(activeChat.messages, text, newImages.length, totalFileChars(newFiles), autoSelected ? undefined : activeChat.model);
+    const plan = prepare(activeChat.messages, text, newImages.length, newFiles, autoSelected ? undefined : activeChat.model);
     if (!plan) return false;
 
     pendingDraft.current = null;
@@ -372,7 +385,12 @@ export default function App() {
         onSelect={id=>{setVideo(false);setActiveId(id);}}
         onNew={() => {setVideo(false);createChat(defaultModel);}}
         onRename={renameChat}
-        onDelete={deleteChat}
+        onDelete={id => {
+          deletedChats.current.add(id);
+          forgetFiles(chats.find(chat => chat.id === id)?.messages ?? []);
+          setFiles([], id);
+          deleteChat(id);
+        }}
       />
 
       <main className={video?"main showing-video":"main"}>
@@ -542,7 +560,7 @@ export default function App() {
               if (!history.length || history[history.length - 1].role !== "user") return;
               const last = history[history.length - 1];
               const plan = prepare(history.slice(0, -1), last.content, last.images?.length ?? 0,
-                expandedContent(last).length - last.content.length, modelId);
+                filesForMessage(last), modelId);
               if (!plan) return;
               void retry({
                 ...plan,
@@ -560,6 +578,7 @@ export default function App() {
         </div>
 
         <Composer
+          chatId={activeId}
           disabled={!ready || (!standalone && !hasKey) || !activeChat}
           text={draft}
           onText={(text) => {
@@ -572,6 +591,7 @@ export default function App() {
           onImagesChange={setImages}
           files={files}
           onFilesChange={setFiles}
+          onFilesAdded={addFiles}
           enterSends={enterSends}
           isAuto={autoSelected}
           models={models}
@@ -581,8 +601,8 @@ export default function App() {
           onAutoIntent={(intent) => updateActive({ autoIntent: intent })}
           priceCeiling={priceCeiling}
           onPriceCeiling={updatePriceCeiling}
-          tokenText={meter.text}
-          tokenWarn={meter.warn}
+          tokenText={meter?.text}
+          tokenWarn={meter?.warn}
           temperature={activeChat?.temperature ?? 0.7}
           maxTokens={activeChat?.maxTokens ?? null}
           onTemperature={(value) => updateActive({ temperature: value })}
@@ -598,16 +618,30 @@ export default function App() {
   );
 }
 
-function describeTokens(chat: ChatSession | null, model: VeniceModel | null) {
-  if (!chat || (!chat.messages.length && !chat.systemPrompt.trim())) return { text: "", warn: false };
-  const key = conversationKey(chat.systemPrompt, chat.messages);
-  const exact = chat.meterKey === key && typeof chat.meterTokens === "number";
-  const tokens = exact ? chat.meterTokens || 0 : estimateConversationTokens(chat.systemPrompt, chat.messages);
+function planTurn(chat: ChatSession, models: VeniceModel[], priceCeiling: PriceCeilingSettings, messages: ChatMessage[],
+  draftText: string, pendingImageCount: number, files: AttachmentInfo[], manualId?: string) {
+  const intent = chat.autoIntent ?? DEFAULT_AUTO_INTENT;
+  const systemPrompt = manualId ? chat.systemPrompt.trim() : [
+    chat.systemPrompt.trim(),
+    "Keep simple answers brief. When useful, organize comparisons, steps, targets or multi-part answers with clear headings and Markdown tables.",
+  ].filter(Boolean).join("\n\n");
+  const request = {
+    ...intent, manualId, draftText, pendingImageCount, messages, systemPrompt,
+    web: effectiveWeb(intent.web ?? "auto", draftText),
+    deep: intent.needsCodeOrReasoning,
+    requestText: draftText ? contextForTurn(messages, draftText, files) : draftText,
+    maxTokens: manualId ? chat.maxTokens ?? null : null,
+    ceiling: priceCeiling.enabled ? priceCeiling.maxUsd : undefined,
+  };
+  return { request, route: chooseAutoModel(models, request) };
+}
+
+function describeTokens({ request }: ReturnType<typeof planTurn>, model: VeniceModel | null) {
+  const tokens = estimateRequestPromptTokens(request.systemPrompt, request.messages, request.requestText, request.pendingImageCount);
+  const cost = formatInputEstimate(estimateInputCostUsd(tokens, model?.pricing));
+  const budget = ceilingWarning(estimateRequestCostUsd(request, model), request.ceiling);
   const limit = model?.contextTokens || 0;
-  const count = tokens.toLocaleString();
-  const prefix = exact ? "" : "About ";
-  const base = limit ? `${prefix}${count} / ${limit.toLocaleString()} tokens` : `${prefix}${count} tokens`;
   const ratio = limit ? tokens / limit : 0;
-  const warning = ratio >= 1 ? " Over the context limit." : ratio >= 0.8 ? " Near the context limit." : "";
-  return { text: `${base}${warning}`, warn: ratio >= 0.8 };
+  const context = ratio >= 1 ? "Over the context limit." : ratio >= 0.8 ? "Near the context limit." : null;
+  return { text: [`${tokens.toLocaleString()} tokens (${cost})`, budget, context].filter(Boolean).join(" "), warn: !!budget || !!context };
 }

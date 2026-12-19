@@ -750,6 +750,16 @@ button {
   flex-shrink: 0;
 }
 
+.reply-cost {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 .reply-actions {
   display: flex;
   align-self: flex-start;
@@ -1056,6 +1066,11 @@ input[type="range"]:focus-visible {
   color: var(--danger);
   border-color: rgba(255, 123, 114, 0.4);
   background: var(--danger-soft);
+}
+
+.icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .chat-tools, .action-pair {
@@ -1852,7 +1867,17 @@ html:has(.popup:modal) {
 .model-pill > button span:first-child { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill > .info-tip, .submit-pair > .info-tip { width: 28px; min-width: 28px; min-height: 32px; }
 .pill .info-tip > span:first-child { width: 14px; height: 14px; font-size: .65rem; }
-.submit-pair { margin-left: auto; }
+.submit-pair { margin-left: auto; gap: 4px; }
+.submit-pair .attach-files {
+  flex: none;
+  width: 1.85rem;
+  height: 1.85rem;
+  color: var(--text-dim);
+}
+.submit-pair .attach-files svg {
+  width: 15px;
+  height: 15px;
+}
 .composer .submit-pair .btn { padding: .48rem 1rem; min-height: 38px; }
 .composer .advanced-panel {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(290px, 40%)), 1fr));
@@ -1862,7 +1887,25 @@ html:has(.popup:modal) {
   overflow: auto;
   background: var(--bg-1);
 }
+.panel-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  min-height: 1.85rem;
+}
+.panel-close {
+  flex-shrink: 0;
+  font-size: 1.15rem;
+  line-height: 1;
+}
+.picker-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
 .setting { font-size: .88rem; min-height: 36px; }
+.privacy-settings { display: flex; flex-wrap: wrap; gap: 0 1rem; }
 #limit-error { color: var(--danger); font-size: .85rem; margin-top: 4px; }
 .setting label { gap: .5rem; flex: 1; }
 .setting label:has(:disabled) { opacity: .58; }
@@ -1938,7 +1981,7 @@ html:has(.popup:modal) {
 }
 @media (max-width: 700px) {
   .composer-bar { position: relative; }
-  .composer-bar textarea { padding-right: 96px; }
+  .composer-bar textarea { padding-right: 136px; }
   .setting .narrow { max-width: 6rem; }
   .composer-actions { gap: 5px; }
   .submit-pair { position: absolute; top: .5rem; right: .5rem; }
@@ -2022,6 +2065,7 @@ html:has(.popup:modal) {
   padding: 0;
   list-style: none;
 }
+.composer .file-chips { max-height: min(24vh, 10rem); overflow-y: auto; }
 .file-chip {
   display: flex;
   align-items: center;

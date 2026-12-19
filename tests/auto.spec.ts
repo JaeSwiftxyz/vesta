@@ -9,7 +9,7 @@ const cheapText = {
   id: "cheap-private-text",
   name: "Cheap Private Text",
   supportsVision: false,
-  uncensored: false,
+  uncensored: true,
   privacy: "private",
   capabilities: {},
   traits: ["default"],
@@ -21,7 +21,7 @@ const priceyVision = {
   id: "pricey-private-vision",
   name: "Pricey Private Vision",
   supportsVision: true,
-  uncensored: false,
+  uncensored: true,
   privacy: "private",
   capabilities: { supportsVision: true, supportsMultipleImages: true },
   traits: [],
@@ -126,7 +126,7 @@ test.describe("Auto model picker and image gating", () => {
       const imageButton = page.getByRole("button", { name: "Attach", exact: true });
       await expect(imageButton).toBeVisible();
       await page.getByRole("button", { name: "About Attach" }).hover();
-      await expect(page.getByRole("tooltip")).toHaveText(/Images need a model that can read them, and Auto will choose one/);
+      await expect(page.getByRole("tooltip")).toHaveText(/Images need a model that can read them/);
 
       await page.locator(".composer textarea").fill("Hello there");
       await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -267,7 +267,7 @@ test.describe("Pending images survive a pre-key send", () => {
       const path = new URL(route.request().url()).pathname;
       if (path.endsWith("/models")) {
         return route.fulfill({
-          json: { data: [{ id: "example-model", model_spec: { privacy: "private", capabilities: { supportsVision: true } } }] },
+          json: { data: [{ id: "example-model", model_spec: { privacy: "private", uncensored: true, capabilities: { supportsVision: true } } }] },
         });
       }
       if (path.endsWith("/rate_limits")) return route.fulfill({ json: { data: {} } });

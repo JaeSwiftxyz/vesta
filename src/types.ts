@@ -21,6 +21,7 @@ export interface ChatMessage {
   createdAt: number;
   sources?: string[];
   fallbackFrom?: string;
+  refusalRetried?: boolean;
   searchFee?: number;
   searchUncertain?: boolean;
   webOff?: boolean;
@@ -70,6 +71,7 @@ export type WebMode = "auto" | "on" | "off";
 export interface AutoIntent {
   web?: WebMode;
   privateOnly?: boolean;
+  uncensoredOnly?: boolean;
   /** User opted in: prefer models suited to code or step-by-step reasoning. */
   needsCodeOrReasoning: boolean;
 }

@@ -8,10 +8,10 @@ import { searchCost } from "../src/lib/searchCost.js";
 import { isPlanError } from "../src/lib/planErrors.js";
 
 const { models } = normalizeModelList([
-  { id: "fast", model_spec: { privacy: "private", traits: ["fastest"], pricing: { input: 1, output: 1 } } },
-  { id: "expert", model_spec: { privacy: "anonymized", pricing: { input: 5, output: 10 },
+  { id: "fast", model_spec: { privacy: "private", uncensored: true, traits: ["fastest"], pricing: { input: 1, output: 1 } } },
+  { id: "expert", model_spec: { privacy: "anonymized", uncensored: true, pricing: { input: 5, output: 10 },
     capabilities: { supportsReasoning: true, supportsReasoningEffort: true, reasoningEffortOptions: ["low", "high"] } } },
-  { id: "dev", model_spec: { privacy: "private", pricing: { input: 2, output: 4 },
+  { id: "dev", model_spec: { privacy: "private", uncensored: true, pricing: { input: 2, output: 4 },
     capabilities: { optimizedForCode: true }, traits: ["default_code"] } },
 ]);
 const pick = (draftText, options) => chooseAutoModel(models, { draftText, ...options });
@@ -39,7 +39,7 @@ test("Long conversation excludes models without room", () => {
   assert.equal(chooseAutoModel([{ ...models[0], contextTokens: 1000 }], { draftText: "a".repeat(5000) }).modelId, null);
 });
 test("Missing output rate is never assumed free", () => {
-  const { models } = normalizeModelList([{ id: "partial", model_spec: { privacy: "private", pricing: { input: 1 } } }]);
+  const { models } = normalizeModelList([{ id: "partial", model_spec: { privacy: "private", uncensored: true, pricing: { input: 1 } } }]);
   assert.equal(chooseAutoModel(models, { ceiling: 1 }).modelId, null);
 });
 test("Explicit restriction only", () => {
@@ -79,9 +79,9 @@ test("Extended pricing applies to the whole prompt", () => {
 });
 
 test("Normal prompts use quality first and favor standard models on ties", () => {
-  const standard = { ...models[0], id: "standard" };
+  const standard = { ...models[0], id: "standard", uncensored: false };
   const alternative = { ...standard, id: "alternative", uncensored: true };
-  const options = { draftText: "Compare two strategies" };
+  const options = { draftText: "Compare two strategies", uncensoredOnly: false };
   assert.equal(chooseAutoModel([alternative, standard], options).modelId, "standard");
   alternative.capabilities = { supportsReasoning: true };
   assert.equal(chooseAutoModel([alternative, standard], options).modelId, "alternative");

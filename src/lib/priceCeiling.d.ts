@@ -1,4 +1,4 @@
-import type { ChatMessage, CeilingVerdict, VeniceModel } from "../types";
+import type { ChatMessage, CeilingVerdict, ModelPricing, VeniceModel } from "../types";
 
 export function totalImageCount(messages: ChatMessage[], pendingImageCount: number): number;
 
@@ -15,6 +15,7 @@ export function estimateRequestCostUsd(
     systemPrompt: string;
     messages: ChatMessage[];
     draftText: string;
+    requestText?: string;
     pendingImageCount: number;
     pendingFileChars?: number;
     web?: string;
@@ -25,6 +26,9 @@ export function estimateRequestCostUsd(
 ): number | "unknown";
 
 export function ceilingVerdict(estimateOrUnknown: number | "unknown", ceilingUsd: number): CeilingVerdict;
+export function estimateInputCostUsd(tokens: number, pricing?: ModelPricing): number | null;
+export function formatInputEstimate(cost: number | null): string;
+export function ceilingWarning(cost: number | "unknown", ceiling?: number): string | null;
 
 export const limitPrompt: string;
 export function validLimit(value: number): boolean;

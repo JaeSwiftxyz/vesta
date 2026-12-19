@@ -1,7 +1,7 @@
 {
   "name": "vesta",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Free, private, open source chat app for Venice AI. Use your API credits, uncensored models and see each reply's cost. Browser, Windows or Mac.",
   "repository": {
     "type": "git",

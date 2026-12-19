@@ -5,19 +5,35 @@ import type { AutoIntent, PriceCeilingSettings } from "../types";
 
 const managed = "Managed automatically in Auto mode. Pick a specific model to tune this manually.";
 
-export function AdvancedDrawer({ auto, intent, change, ceiling, setCeiling, temperature, maxTokens, onTemperature, onMaxTokens }: {
+export function AdvancedDrawer({ auto, intent, change, ceiling, setCeiling, temperature, maxTokens, onTemperature, onMaxTokens, onClose }: {
   auto: boolean; intent: AutoIntent; change: (intent: AutoIntent) => void;
   ceiling: PriceCeilingSettings; setCeiling: (value: PriceCeilingSettings) => void;
   temperature: number; maxTokens: number | null;
   onTemperature: (n: number) => void; onMaxTokens: (n: number | null) => void;
+  onClose: () => void;
 }) {
   const focusLimit = useRef(false);
   const invalid = !validLimit(ceiling.maxUsd);
-  return <div className="advanced-panel" id="advanced">
-    {auto && <div className="setting">
-      <label><input type="checkbox" checked={!!intent.privateOnly}
-        onChange={e => change({ ...intent, privateOnly: e.target.checked })} /> Private only</label>
-      <InfoTip label="Private only" text="Auto uses only models on Venice's Private servers, which can include partner infrastructure. Turn Web off separately for zero web lookups. With Private only off, Auto can also use Anonymized models." />
+  return <div className="advanced-panel" id="advanced"
+    onKeyDown={event => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose();
+    }}>
+    <div className="panel-heading">
+      <button type="button" className="icon-btn panel-close" aria-label="Close Advanced settings" onClick={onClose}>×</button>
+    </div>
+    {auto && <div className="privacy-settings">
+      <div className="setting">
+        <label><input type="checkbox" checked={!!intent.privateOnly}
+          onChange={e => change({ ...intent, privateOnly: e.target.checked })} /> Private only</label>
+        <InfoTip label="Private only" text="Limit Auto to Venice's Private hosting tier with zero data retention. Leave off to also use Venice's anonymized models (identity stripped). Turn Web off to avoid web lookups." />
+      </div>
+      <div className="setting">
+        <label><input type="checkbox" checked={intent.uncensoredOnly !== false}
+          onChange={e => change({ ...intent, uncensoredOnly: e.target.checked })} /> Uncensored only</label>
+        <InfoTip label="Uncensored only" text="Limit Auto to Venice's uncensored and abliterated models to avoid content refusals. Turn off to also allow mainstream models." />
+      </div>
     </div>}
     <div className="setting">
       <label><input type="checkbox" checked={ceiling.enabled}

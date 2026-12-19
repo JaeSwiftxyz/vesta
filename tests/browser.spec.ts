@@ -18,7 +18,7 @@ test("first run opens the complete app and sends the draft after Settings saves"
   const sent: unknown[] = [];
   await context.route("https://api.venice.ai/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/models")) return route.fulfill({ json: { data: [{ id: "example-model", model_spec: { privacy: "private" } }] } });
+    if (path.endsWith("/models")) return route.fulfill({ json: { data: [{ id: "example-model", model_spec: { privacy: "private", uncensored: true } }] } });
     if (path.endsWith("/rate_limits")) return route.fulfill({ json: { data: {} } });
     sent.push(route.request().postDataJSON());
     return route.fulfill({ contentType: "text/event-stream", body: 'data: {"choices":[{"delta":{"content":"Test reply"}}]}\n\ndata: [DONE]\n\n' });

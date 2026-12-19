@@ -5,17 +5,19 @@ import type { AutoIntent, PriceCeilingSettings, VeniceModel, WebMode } from "../
 import { InfoTip } from "./InfoTip";
 import { AttachmentChips } from "./AttachmentChips";
 import {
-  ACCEPT, MAX_FILES, MAX_IMAGES, MAX_FILE_BYTES, TEXT_EXTENSIONS, addAttachments, creditWarning, defaultPrompt, fileKind,
+  ACCEPT, MAX_FILES, MAX_IMAGES, MAX_FILE_BYTES, TEXT_EXTENSIONS, defaultPrompt, fileKind,
   readAttachment, unsupportedMessage,
 } from "../lib/attachments.js";
 import type { AttachedFile } from "../lib/attachments.js";
 import { sendShortcut, shouldSend } from "../lib/enterKey.js";
 import { extractPdf } from "../lib/pdfLoader";
+import { analyzeAttachment } from "../lib/fileContext";
 
 const touchScreen = () => matchMedia("(pointer: coarse)").matches;
 const appleKeys = () => /Mac|iPhone|iPad/i.test(navigator.platform);
 
 export function Composer({
+  chatId,
   models, modelId, onModel,
   disabled,
   streaming,
@@ -24,6 +26,7 @@ export function Composer({
   onImagesChange,
   files,
   onFilesChange,
+  onFilesAdded,
   enterSends,
   isAuto,
   autoIntent,
@@ -41,6 +44,7 @@ export function Composer({
   onTemperature,
   onMaxTokens,
 }: {
+  chatId: string | null;
   models: VeniceModel[]; modelId: string; onModel: (id: string) => void;
   disabled?: boolean;
   streaming: boolean;
@@ -49,6 +53,7 @@ export function Composer({
   onImagesChange: (images: string[]) => void;
   files: AttachedFile[];
   onFilesChange: (files: AttachedFile[]) => void;
+  onFilesAdded: (files: AttachedFile[]) => string[];
   enterSends: boolean;
   isAuto: boolean;
   autoIntent: AutoIntent;
@@ -67,24 +72,26 @@ export function Composer({
   onMaxTokens: (value: number | null) => void;
 }) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const advancedButton = useRef<HTMLButtonElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   // Mirrors the images prop for use inside FileReader callbacks, so two or
   // more images chosen at once (or two quick attach actions) merge
   // correctly instead of racing against each other.
   const imagesRef = useRef(images);
-  const filesRef = useRef(files);
-  const [reading, setReading] = useState(0);
+  const [imagesReading, setImagesReading] = useState(0);
+  const [documentsReading, setDocumentsReading] = useState<Record<string, number>>({});
   const [problems, setProblems] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
+  const currentChat = useRef(chatId);
+  currentChat.current = chatId;
+  const reading = imagesReading + (documentsReading[chatId ?? ""] ?? 0);
 
   useEffect(() => {
     imagesRef.current = images;
   }, [images]);
 
-  useEffect(() => {
-    filesRef.current = files;
-  }, [files]);
+  useEffect(() => setProblems([]), [chatId]);
 
   // Clears attachments when the active model (or Auto) stops supporting
   // vision, matching the existing behavior this replaces. Deliberately
@@ -104,8 +111,8 @@ export function Composer({
   function readImages(list: File[]) {
     list.forEach((file) => {
       const reader = new FileReader();
-      setReading(n => n + 1);
-      reader.onloadend = () => setReading(n => n - 1);
+      setImagesReading(n => n + 1);
+      reader.onloadend = () => setImagesReading(n => n - 1);
       reader.onerror = () => setProblems(prev => [...prev, "Could not read " + file.name + "."]);
       reader.onload = () => {
         if (typeof reader.result === "string") {
@@ -140,25 +147,24 @@ export function Composer({
       } else readImages(images);
     }
     if (documents.length) {
-      const room = MAX_FILES - filesRef.current.length;
+      const room = MAX_FILES - files.length;
       if (documents.length > room) {
         errors.push(`You can attach up to ${MAX_FILES} files to one message.`);
         documents.length = room;
       }
-      setReading(n => n + documents.length);
-      const results = await Promise.all(documents.map(file => readAttachment(file, { extractPdf })));
-      setReading(n => n - documents.length);
+      const owner = chatId ?? "";
+      const count = documents.length;
+      setDocumentsReading(reading => ({ ...reading, [owner]: (reading[owner] ?? 0) + count }));
+      const results = await Promise.all(documents.map(file => readAttachment(file, { extractPdf, analyze: analyzeAttachment })));
+      setDocumentsReading(reading => ({ ...reading, [owner]: reading[owner] - count }));
       const added: AttachedFile[] = [];
       for (const result of results) {
         if (result.ok) added.push(result.attachment);
         else errors.push(result.error);
       }
-      const merged = addAttachments(filesRef.current, added);
-      errors.push(...merged.errors);
-      filesRef.current = merged.files;
-      onFilesChange(merged.files);
+      if (added.length) errors.push(...onFilesAdded(added));
     }
-    setProblems(errors);
+    if (currentChat.current === chatId) setProblems(errors);
   }
 
   const origin = useRef<number | undefined>(undefined);
@@ -200,9 +206,9 @@ export function Composer({
   const sendHint = touch ? "" : enterSends
     ? " Press Enter to send, or Shift+Enter for a new line."
     : ` Press ${shortcut} to send. Enter adds a new line.`;
-  const credits = creditWarning(files);
   const attachable = supportsVision ? ACCEPT : [".pdf", ...TEXT_EXTENSIONS].join(",");
   const canDrop = !disabled && !streaming;
+  const pickFiles = () => fileRef.current?.click();
 
   return (
     <div
@@ -236,7 +242,11 @@ export function Composer({
 
       {advancedOpen && <AdvancedDrawer auto={isAuto} intent={autoIntent} change={onAutoIntent}
         ceiling={priceCeiling} setCeiling={onPriceCeiling} temperature={temperature} maxTokens={maxTokens}
-        onTemperature={onTemperature} onMaxTokens={onMaxTokens} />}
+        onTemperature={onTemperature} onMaxTokens={onMaxTokens}
+        onClose={() => {
+          setAdvancedOpen(false);
+          advancedButton.current?.focus({ preventScroll: true });
+        }} />}
 
       {supportsVision && images.length > 0 && (
         <div className="composer-previews">
@@ -256,13 +266,8 @@ export function Composer({
         </div>
       )}
 
-      <AttachmentChips files={files} onRemove={id => {
-        const next = files.filter(f => f.id !== id);
-        filesRef.current = next;
-        onFilesChange(next);
-      }} />
+      <AttachmentChips files={files} onRemove={id => onFilesChange(files.filter(f => f.id !== id))} />
       {reading > 0 && <p className="attach-note" role="status">Reading {reading === 1 ? "file" : "files"} on your device</p>}
-      {credits && <p className="attach-note warn" role="status">{credits}</p>}
       {files.some(f => f.note) && <p className="attach-note warn" role="status">{files.find(f => f.note)?.note}</p>}
       {problems.length > 0 && <div className="attach-note error" role="alert">
         {problems.map(p => <p key={p}>{p}</p>)}
@@ -301,18 +306,24 @@ export function Composer({
               if (e.target.files) void addFiles(e.target.files);
               e.target.value = "";
             }} />
-            <button type="button" disabled={disabled || streaming} onClick={() => fileRef.current?.click()}>Attach</button>
-            <InfoTip label="Attach" text={`Attach up to ${MAX_FILES} files and ${MAX_IMAGES} images, or drop them here. Text, code, data and PDF files are read on your device and sent with your message. Images need a model that can read them, and Auto will choose one.`} />
+            <button type="button" disabled={disabled || streaming} onClick={pickFiles}>Attach</button>
+            <InfoTip label="Attach" text={`Attach up to ${MAX_FILES} files and ${MAX_IMAGES} images, or drop them here. Vesta reads files on your device and sends relevant excerpts with your message. Images need a model that can read them.`} />
           </div>
           <div className="pill">
-            <button type="button" aria-expanded={advancedOpen} aria-controls="advanced"
+            <button type="button" ref={advancedButton} aria-expanded={advancedOpen} aria-controls="advanced"
               onClick={() => setAdvancedOpen(!advancedOpen)}>Advanced</button>
             <InfoTip label="Advanced" text="Adjust privacy, spending limits and how a selected model writes its replies." />
           </div>
           <div className="submit-pair">
+            <button type="button" className="icon-btn attach-files" title="Attach files" aria-label="Attach files"
+              disabled={disabled || streaming} onClick={pickFiles}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21.44 11.05 12.25 20.24a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+              </svg>
+            </button>
             <InfoTip label={streaming ? "Stop" : "Send"} text={streaming
               ? "Stop the current reply. Venice may still charge for work already completed."
-              : "Send your message and any attached files or images to Venice." + sendHint} />
+              : "Send your message, relevant file excerpts and attached images to Venice." + sendHint} />
             {streaming ? <button type="button" className="btn btn-danger" onClick={onStop}>Stop</button> :
               <button type="button" className="btn btn-primary"
                 disabled={disabled || reading > 0 || (!text.trim() && !images.length && !files.length)}

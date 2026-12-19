@@ -31,10 +31,17 @@ async function setup(page: Page, restriction = "") {
   });
   await page.goto("/");
   await expect(page.locator(".model-pill > button").first()).toBeEnabled();
+  await allowStandardModels(page);
   return calls;
 }
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+async function allowStandardModels(page: Page) {
+  await button(page, "Advanced").click();
+  await page.getByRole("checkbox", { name: "Uncensored only" }).uncheck();
+  await button(page, "Advanced").click();
+}
+
 async function send(page: Page, text = "Compare two approaches") {
   await page.locator(".composer textarea").fill(text);
   await button(page, "Send").click();
@@ -346,6 +353,7 @@ test("desktop bridge forwards Web Off, handles a plan rejection and streams one 
   }, { catalog, reply });
   await page.goto("/desktop/");
   await expect(page.locator(".model-pill > button").first()).toBeEnabled();
+  await allowStandardModels(page);
   await button(page, "Web: Auto").click();
   await button(page, "Web: On").click();
   await send(page);

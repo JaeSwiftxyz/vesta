@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import { inlineCitations } from "../lib/inlineCitations.js";
 import remarkGfm from "remark-gfm";
 import type { ChatMessage } from "../types";
+import { replyCostTag } from "../lib/replyCost.js";
 
 import { CopyButton } from "./CopyButton";
 import { SentFiles } from "./AttachmentChips";
@@ -43,11 +44,15 @@ function extractCode(node: ReactNode): { text: string; className?: string } {
 export const MessageBubble = memo(function MessageBubble({ message, thought }: { message: ChatMessage; thought?: Thought }) {
   const isUser = message.role === "user";
   const answeredBy = message.servedModelId || message.modelId;
+  const costLabel = isUser ? null : replyCostTag(message.costUsd, message.costUnknown);
 
   return (
     <article className={`bubble ${isUser ? "user" : "assistant"}`}>
       <div className="bubble-meta">
         <span className="bubble-who">{isUser ? "You" : answeredBy || "Venice"}</span>
+        {costLabel && (
+          <span className="reply-cost" aria-label={`Estimated cost ${costLabel}`}>{costLabel}</span>
+        )}
         {!isUser && message.content && (
           <CopyButton text={message.content} label="Copy reply" />
         )}
@@ -64,6 +69,7 @@ export const MessageBubble = memo(function MessageBubble({ message, thought }: {
       {message.attachments?.length ? <SentFiles files={message.attachments} kept={hasFileText(message)} /> : null}
 
       {message.fallbackFrom && <p className="reply-note">Your Venice plan does not include {message.fallbackFrom}. Auto used {answeredBy} instead.</p>}
+      {message.refusalRetried && <p className="reply-note">Retried on {answeredBy} (uncensored fallback)</p>}
       {thought && <ReasoningPanel thought={thought} />}
       {isUser ? (
         <div className="bubble-text plain"><PlainText text={message.content} /></div>

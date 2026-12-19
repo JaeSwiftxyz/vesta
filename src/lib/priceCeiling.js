@@ -32,8 +32,8 @@ export function totalImageCount(messages, pendingImageCount) {
  * pending attachment images.
  */
 export function estimateRequestPromptTokens(systemPrompt, messages, draftText, pendingImageCount, pendingFileChars = 0) {
-  const historyText = (Array.isArray(messages) ? messages : []).map((message) => message?.content || "").join("\n");
-  const textTokens = roughTextTokens([systemPrompt || "", historyText, draftText || ""].join("\n")) +
+  const historyText = (Array.isArray(messages) ? messages : []).map((message) => message?.content || "");
+  const textTokens = roughTextTokens([systemPrompt, ...historyText, draftText].filter(Boolean).join("\n")) +
     Math.ceil(Math.max(0, Number(pendingFileChars) || 0) / 4);
   return textTokens + totalImageCount(messages, pendingImageCount) * TOKENS_PER_IMAGE;
 }
@@ -55,7 +55,7 @@ export function estimateRequestCostUsd(request, model) {
   const promptTokens = estimateRequestPromptTokens(
     request?.systemPrompt,
     request?.messages,
-    request?.draftText,
+    request?.requestText ?? request?.draftText,
     request?.pendingImageCount,
     request?.pendingFileChars
   );
@@ -63,12 +63,34 @@ export function estimateRequestCostUsd(request, model) {
   const completionTokens =
     Number.isInteger(requestedMax) && requestedMax > 0 ? requestedMax : request.deep ? 4096 : DEFAULT_COMPLETION_TOKENS_ESTIMATE;
 
-  const extended = pricing.extended;
-  const useExtended = Boolean(extended && promptTokens > extended.contextTokenThreshold);
-  const rates = useExtended ? extended : pricing;
+  const rates = ratesForInput(pricing, promptTokens);
   if (!usableRates(rates)) return "unknown";
   const search = request.web && request.web !== "off" ? SEARCH_USD : 0;
   return search + (promptTokens * rates.inputPerMillionUsd + completionTokens * rates.outputPerMillionUsd) / 1_000_000;
+}
+
+function ratesForInput(pricing, tokens) {
+  const extended = pricing?.extended;
+  return extended && tokens > extended.contextTokenThreshold ? extended : pricing;
+}
+
+export function estimateInputCostUsd(tokens, pricing) {
+  const rate = ratesForInput(pricing, tokens)?.inputPerMillionUsd;
+  return Number.isFinite(rate) && rate >= 0 ? tokens * rate / 1_000_000 : null;
+}
+
+export function formatInputEstimate(cost) {
+  if (cost == null) return "Input price unavailable";
+  if (cost > 0 && cost < 0.0001) return "<$0.0001 est. input";
+  const digits = cost >= 0.001 ? 3 : 4;
+  return `~$${cost.toFixed(digits)} est. input`;
+}
+
+export function ceilingWarning(cost, ceiling) {
+  if (typeof cost !== "number" || !validLimit(ceiling)) return null;
+  if (cost > ceiling) return "Over the price ceiling.";
+  if (cost >= ceiling * 0.8) return "Near the price ceiling.";
+  return null;
 }
 
 /**

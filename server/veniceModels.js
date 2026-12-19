@@ -1,3 +1,5 @@
+import { isUncensored } from "../src/lib/modelPolicy.js";
+
 const VENICE_MODELS_URL = "https://api.venice.ai/api/v1/models";
 const CACHE_MS = 60 * 60 * 1000;
 
@@ -106,16 +108,20 @@ function extractPricing(model) {
 export function normalizeModelList(list) {
   const textModels = (Array.isArray(list) ? list : []).filter(isTextModel).map((model) => {
     const context = Number(model?.model_spec?.availableContextTokens ?? model?.context_length);
+    const name = model.model_spec?.name || model.name || model.id;
+    const traits = extractTraits(model);
     return {
       id: model.id,
-      name: model?.model_spec?.name || model?.name || model.id,
+      name,
       supportsVision: supportsVision(model),
-      uncensored: model.model_spec?.uncensored === true,
+      uncensored: isUncensored({ id: model.id, name, traits,
+        uncensored: model.model_spec?.uncensored, abliterated: model.model_spec?.abliterated,
+      }),
       contextTokens: Number.isFinite(context) && context > 0 ? context : 0,
       pricing: extractPricing(model),
       privacy: extractPrivacy(model),
       capabilities: extractCapabilities(model),
-      traits: extractTraits(model),
+      traits,
     };
   });
 

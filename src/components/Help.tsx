@@ -24,7 +24,7 @@ export function Help() {
             <code>[vision]</code> on a model means it can read images you attach.
             Models without it are <span className="text-only">text-only</span>.
           </p>
-          <p>Auto chooses a model for your task and spending limit. Private models use Venice's Private tier, which can include partner infrastructure. Anonymized models may run on other providers' servers. Choose Private only in Advanced to limit Auto to Private models.</p>
+          <p>Auto chooses a model for your task and spending limit. Private models use Venice's Private tier, which can include partner infrastructure. Anonymized models may run on other providers' servers. Uncensored only starts on in Advanced. Choose Private only to limit Auto to Private models. Each reply shows its estimated cost when Vesta recorded one.</p>
           <p>Web Auto lets Venice decide when to search. Each search adds about $0.01. Web Off stops searches and link reading. Deep favors reasoning models and may cost more. Thinking details stay in this session.</p>
         </div>
         <div className="help-section">

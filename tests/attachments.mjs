@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   AttachmentError, MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_CHARS, addAttachments, attachmentInfo, buildMessageText,
-  creditWarning, defaultPrompt, fileBlock, fileKind, formatSize, readAttachment, roughTokens, TEXT_EXTENSIONS,
+  defaultPrompt, fileBlock, fileKind, formatSize, readAttachment, roughTokens, TEXT_EXTENSIONS,
 } from "../src/lib/attachments.js";
 import { chooseAutoModel } from "../src/lib/autoRouter.js";
 import { estimateRequestPromptTokens } from "../src/lib/priceCeiling.js";
@@ -80,10 +80,9 @@ test("rejects files over the size limit before reading them", async () => {
   assert.equal(opened, false);
 });
 
-test("rejects text that is too long for any model", async () => {
+test("accepts a large text file for local excerpt routing", async () => {
   const result = await read("book.txt", "a".repeat(MAX_TOTAL_CHARS + 1));
-  assert.equal(result.ok, false);
-  assert.match(result.error, /more than Vesta can send/);
+  assert.equal(result.ok, true);
 });
 
 test("PDF reading reports its own errors and never throws", async () => {
@@ -95,29 +94,24 @@ test("PDF reading reports its own errors and never throws", async () => {
   assert.deepEqual(crashed, { ok: false, error: "Vesta could not read odd.pdf." });
 });
 
-test("allows up to four files and skips duplicates", async () => {
+test("allows the file limit and skips duplicates", async () => {
   const make = async name => (await read(name, "x " + name)).attachment;
-  const four = await Promise.all(["a.txt", "b.txt", "c.txt", "d.txt"].map(make));
-  const first = addAttachments([], four);
+  const files = await Promise.all(Array.from({ length: MAX_FILES }, (_, i) => make(`${i}.txt`)));
+  const first = addAttachments([], files);
   assert.equal(first.files.length, MAX_FILES);
   assert.deepEqual(first.errors, []);
-  const fifth = addAttachments(first.files, [await make("e.txt")]);
-  assert.equal(fifth.files.length, MAX_FILES);
-  assert.match(fifth.errors[0], /up to 4 files/);
-  const again = addAttachments(first.files.slice(0, 1), [four[0]]);
+  const overflow = addAttachments(first.files, [await make("extra.txt")]);
+  assert.equal(overflow.files.length, MAX_FILES);
+  assert.match(overflow.errors[0], new RegExp(`up to ${MAX_FILES} files`));
+  const again = addAttachments(first.files.slice(0, 1), [files[0]]);
   assert.equal(again.files.length, 1);
 });
 
-test("refuses files that together are too large", () => {
+test("allows files whose combined text exceeds the old send limit", () => {
   const big = name => ({ name, size: 1, chars: MAX_TOTAL_CHARS - 10, id: name });
   const result = addAttachments([big("a.txt")], [{ name: "b.txt", size: 1, chars: 100, id: "b" }]);
-  assert.equal(result.files.length, 1);
-  assert.match(result.errors[0], /b\.txt was not added/);
-});
-
-test("warns about extra credits only for large attachments", () => {
-  assert.equal(creditWarning([{ chars: 4000 }]), "");
-  assert.match(creditWarning([{ chars: 400_000 }]), /about 100,000 tokens.*more credits/);
+  assert.equal(result.files.length, 2);
+  assert.deepEqual(result.errors, []);
 });
 
 test("formats sizes", () => {
@@ -164,7 +158,7 @@ test("default prompts fit the attachment", () => {
 });
 
 const model = overrides => ({
-  id: "m", name: "M", supportsVision: false, privacy: "private", capabilities: {}, traits: [],
+  id: "m", name: "M", supportsVision: false, privacy: "private", uncensored: true, capabilities: {}, traits: [],
   pricing: { inputPerMillionUsd: 1, outputPerMillionUsd: 1 }, ...overrides,
 });
 

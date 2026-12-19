@@ -12,6 +12,18 @@ Follow Josh: [X @TBG_JUST_G](https://x.com/TBG_JUST_G) | [LinkedIn](https://link
 
 Live app: [vesta.theblockchaingods.com](https://vesta.theblockchaingods.com)
 
+## What's new in v1.3.0
+
+Updated December 19, 2026.
+
+- Auto starts with Uncensored only on. Auto stays on Venice's uncensored and abliterated models unless you turn that off. Private only still limits Auto to the Private hosting tier.
+- If Auto gets a content refusal, Vesta retries once on another suitable uncensored model and saves the combined estimated cost of both attempts on the reply.
+- CSV and other documents are read on your device in a local worker. Each turn sends only the file text that fits the question, including matching rows from large tables.
+- While you type, Vesta shows an estimated USD input cost for the prompt that will actually be sent. The price ceiling uses that same estimate.
+- Each new assistant reply shows its estimated USD cost on the bubble. Older saved replies without a recorded cost stay unmarked.
+
+Live now in the browser app at https://vesta.theblockchaingods.com and in the v1.3.0 Windows and Mac desktop release on GitHub Releases.
+
 ## Video generation in v1.2.0
 
 Open **Video** to describe a scene or attach a JPEG, PNG or WebP file up to 8 MB. Choose **Animate** for a starting frame or **Reference** for visual guidance. Auto checks compatible live Venice models and prices. Manual lets you compare quotes and choose the model and settings yourself. Audio support does not guarantee exact spoken dialogue.
@@ -210,7 +222,7 @@ Crypto addresses are in Support inside the app. Check that the coin and network 
 
 ## Auto and chat controls
 
-New chats start in Auto. Use the model button below the message to pick a model or filter by privacy, vision and uncensored options. Auto uses the Venice model list and local rules to weigh task fit, context, privacy and estimated cost. It favors Private models on ties. Anonymized models can use outside providers. Private only in Advanced limits Auto to Venice's Private tier, which may include partner servers. A manual choice is separate.
+New chats start in Auto. Use the model button below the message to pick a model or filter by privacy, vision and uncensored options. Auto uses the Venice model list and local rules to weigh task fit, context, privacy and estimated cost. It favors Private models on ties. Anonymized models can use outside providers. Uncensored only starts on and limits Auto to Venice's uncensored and abliterated models. Private only in Advanced limits Auto to Venice's Private tier, which may include partner servers. A manual choice is separate.
 
 Web Auto lets Venice decide when to search. Web On requests a search. Both allow Venice to read links in your message. Web Off disables search and link reading. The price ceiling allows about $0.01 for a possible search. Reply estimates include confirmed search fees. Unconfirmed fees may change your total.
 

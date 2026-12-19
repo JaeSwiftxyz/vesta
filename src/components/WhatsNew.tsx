@@ -21,11 +21,11 @@ function markSeen() {
 }
 
 const items = [
-  { title: "Create videos", text: "Turn a description or an image into a video. Auto compares compatible models. Choose Manual to set every detail yourself." },
-  { title: "Review before spending", text: "Edit your prompt and check the live video quote against your price ceiling. Finished videos are added to Estimated cost." },
-  { title: "Recent videos", text: "Finished clips stay on this device in Recent videos, up to 12 clips and 150 MB. Download any clip you want to keep." },
-  { title: "File uploads", text: "Attach up to four documents and four images. Vesta reads PDF, text, code, CSV, JSON and Markdown files on your device." },
-  { title: "Enter key", text: "Enter adds a new line. On desktop, Ctrl+Enter or Cmd+Enter sends. You can turn on Enter to send in Settings." },
+  { title: "Auto prefers uncensored models", text: "New chats start with Uncensored only on. Auto stays on Venice's uncensored and abliterated models unless you turn that off. Private only still limits Auto to the Private hosting tier." },
+  { title: "Refusal fallback", text: "If Auto gets a content refusal, Vesta retries once on another suitable uncensored model and saves the combined estimated cost of both attempts on the reply." },
+  { title: "Smarter file context", text: "Vesta reads CSV and other documents on your device in a local worker. Each turn sends only the file text that fits the question, including matching rows from large tables." },
+  { title: "Live input cost", text: "While you type, Vesta shows an estimated USD input cost for the prompt that will actually be sent. The price ceiling uses that same estimate." },
+  { title: "Cost on each reply", text: "Each new assistant reply shows its estimated USD cost on the bubble. Older saved replies without a recorded cost stay unmarked." },
 ];
 
 export function WhatsNew() {
@@ -50,8 +50,8 @@ export function WhatsNew() {
         <span>What's new</span>
         {!seen && <span className="whats-new-dot" aria-hidden="true" />}
       </button>
-      <Popup id="whats-new" panel={panel} className="trust whats-new-panel" label="What's new in Vesta v1.2.0">
-        <h2>What's new in Vesta v1.2.0</h2>
+      <Popup id="whats-new" panel={panel} className="trust whats-new-panel" label="What's new in Vesta v1.3.0">
+        <h2>What's new in Vesta v1.3.0</h2>
         <p className="whats-new-subtitle">Updated December 19, 2026</p>
         <ol className="whats-new-list">
           {items.map((item) => (

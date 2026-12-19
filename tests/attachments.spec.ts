@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { makePdf } from "./pdf-fixture.mjs";
+import { MAX_FILES } from "../src/lib/attachments.js";
 
 // Browser mode, so the real Content Security Policy applies. Venice is mocked.
 const catalog = [
-  { id: "quick", model_spec: { name: "Quick", privacy: "private", pricing: { input: 1, output: 2 }, traits: ["fastest"], availableContextTokens: 128000 } },
-  { id: "vision", model_spec: { name: "Studio Vision", privacy: "private", availableContextTokens: 128000,
+  { id: "quick", model_spec: { name: "Quick", privacy: "private", uncensored: true, pricing: { input: 1, output: 2 }, traits: ["fastest"], availableContextTokens: 128000 } },
+  { id: "vision", model_spec: { name: "Studio Vision", privacy: "private", uncensored: true, availableContextTokens: 128000,
     capabilities: { supportsVision: true, supportsMultipleImages: true }, pricing: { input: 2, output: 4 } } },
 ];
 const reply = ["data: " + JSON.stringify({ choices: [{ delta: { content: "Got it." } }] }) + "\n\n",
@@ -43,7 +44,7 @@ test("attaches a text file, shows a chip, and sends its contents without filling
   const chip = page.locator(".composer .file-chip");
   await expect(chip).toHaveCount(1);
   await expect(chip).toContainText("data.csv");
-  await expect(chip).toContainText(/\d+(\.\d)? KB, about \d(\.\d)?k tokens/);
+  await expect(chip).toContainText("299 rows, 2 cols");
   await page.locator(".composer textarea").fill("Which row has value 42?");
   await send(page);
   await expect(page.locator(".assistant .markdown")).toContainText("Got it.");
@@ -72,17 +73,17 @@ test("a files only message does not force a vision model", async ({ page }) => {
   expect(userText(calls[0])).toContain("Please read the attached file and summarize it.");
 });
 
-test("a later message still includes the earlier file", async ({ page }) => {
+test("a relevant later message includes the earlier file only on the current turn", async ({ page }) => {
   const { calls } = await setup(page);
   await picker(page).setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("alpha beta gamma") });
   await page.locator(".composer textarea").fill("First question");
   await send(page);
   await expect(page.locator(".assistant .markdown")).toContainText("Got it.");
-  await page.locator(".composer textarea").fill("Second question");
+  await page.locator(".composer textarea").fill("What does notes.txt say about beta?");
   await send(page);
   await expect(page.locator(".bubble.assistant")).toHaveCount(2);
-  const first = calls[1].messages.find(m => m.role === "user")!.content as string;
-  expect(first).toContain("alpha beta gamma");
+  expect(calls[1].messages.find(m => m.role === "user")?.content).toBe("First question");
+  expect(userText(calls[1])).toContain("alpha beta gamma");
 });
 
 test("an image and a file go out together and the image still needs a vision model", async ({ page }) => {
@@ -116,21 +117,51 @@ test("rejects big, unsupported and unreadable files with plain messages", async 
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("limits a message to four files and lets you remove one", async ({ page }) => {
+test("enforces the file limit and lets you remove one", async ({ page }) => {
   await setup(page);
-  const files = ["a", "b", "c", "d", "e"].map(n => ({ name: n + ".txt", mimeType: "text/plain", buffer: Buffer.from("text " + n) }));
+  const files = Array.from({ length: MAX_FILES + 1 }, (_, i) => ({ name: `${i}.txt`, mimeType: "text/plain", buffer: Buffer.from("text " + i) }));
   await picker(page).setInputFiles(files);
-  await expect(page.locator(".composer .file-chip")).toHaveCount(4);
-  await expect(page.getByRole("alert")).toContainText("up to 4 files");
-  await page.getByRole("button", { name: "Remove b.txt" }).click();
-  await expect(page.locator(".composer .file-chip")).toHaveCount(3);
+  await expect(page.locator(".composer .file-chip")).toHaveCount(MAX_FILES);
+  await expect(page.getByRole("alert")).toContainText(`up to ${MAX_FILES} files`);
+  await page.getByRole("button", { name: "Remove 1.txt" }).click();
+  await expect(page.locator(".composer .file-chip")).toHaveCount(MAX_FILES - 1);
 });
 
-test("warns when attached text will use many credits", async ({ page }) => {
+test("estimates the selected excerpt when attached text is large", async ({ page }) => {
   await setup(page);
   await picker(page).setInputFiles({ name: "big.txt", mimeType: "text/plain", buffer: Buffer.from("word ".repeat(50_000)) });
   await expect(page.locator(".composer .file-chip")).toHaveCount(1);
-  await expect(page.getByRole("status").filter({ hasText: "more credits than usual" })).toBeVisible();
+  await expect(page.locator(".token-meter")).toContainText(/\d{1,3}(,\d{3})? tokens \(.*est\. input\)/);
+  const count = await page.locator(".token-meter").textContent();
+  expect(Number(count?.split(" tokens")[0].replace(/,/g, ""))).toBeLessThan(6200);
+});
+
+test("routes three large tables locally and drops their excerpts on an unrelated turn", async ({ page }) => {
+  const { calls, errors } = await setup(page);
+  const box = page.locator(".composer textarea");
+  const meter = page.locator(".token-meter");
+  await picker(page).setInputFiles(["east", "west", "central"].map(name => ({
+    name: `${name}.csv`, mimeType: "text/csv",
+    buffer: Buffer.from(`Product,Revenue\n${`${name} supply,5\n`.repeat(30_000)}"Blue Orchid, large",87\n`),
+  })));
+  await expect(page.locator(".composer .file-chip").filter({ hasText: "30,001 rows, 2 cols" })).toHaveCount(3);
+  expect(calls).toHaveLength(0);
+  await box.fill("Compare Blue Orchid revenue across all files.");
+  const tokens = (label: string | null) => Number(label?.split(" tokens")[0].replace(/,/g, ""));
+  const relevantTokens = tokens(await meter.textContent());
+  await send(page);
+  await expect(page.locator(".bubble.assistant .markdown")).toHaveText("Got it.");
+  const sent = userText(calls[0]);
+  for (const name of ["east", "west", "central"]) expect(sent).toContain(`File: ${name}.csv`);
+  expect(sent).toContain('["Blue Orchid, large","87"]');
+  expect(relevantTokens).toBe(Math.ceil(calls[0].messages.map(m => m.content).join("\n").length / 4));
+  expect(sent.length).toBeLessThan(24_100);
+  await box.fill("Write a haiku about the moon.");
+  expect(tokens(await meter.textContent())).toBeLessThan(relevantTokens);
+  await send(page);
+  await expect(page.locator(".bubble.assistant")).toHaveCount(2);
+  expect(JSON.stringify(calls[1].messages)).not.toContain("Blue Orchid, large");
+  expect(errors.filter(error => /Content Security Policy|worker/i.test(error))).toEqual([]);
 });
 
 test("drag and drop attaches a file", async ({ page }) => {
@@ -145,6 +176,20 @@ test("drag and drop attaches a file", async ({ page }) => {
   await page.locator(".composer").dispatchEvent("drop", { dataTransfer: data });
   await expect(page.locator(".composer .file-chip")).toContainText("drop.txt");
   await expect(page.locator(".composer.dragging")).toHaveCount(0);
+});
+
+test("draft documents stay in the chat that received them", async ({ page }) => {
+  const { calls } = await setup(page);
+  await picker(page).setInputFiles({ name: "origin.csv", mimeType: "text/csv", buffer: Buffer.from("Name,Quantity\nPaper,6") });
+  await expect(page.locator(".composer .file-chip")).toContainText("origin.csv");
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await expect(page.locator(".composer .file-chip")).toHaveCount(0);
+  await page.locator(".composer textarea").fill("Summarize the attached file.");
+  await send(page);
+  await expect(page.locator(".bubble.assistant .markdown")).toHaveText("Got it.");
+  expect(userText(calls[0])).toBe("Summarize the attached file.");
+  await page.locator(".chat-list button").filter({ hasText: "New chat" }).first().click();
+  await expect(page.locator(".composer .file-chip")).toContainText("origin.csv");
 });
 
 test("reads a PDF in the browser under the page security policy", async ({ page }) => {
@@ -256,4 +301,17 @@ test.describe("Enter key on a touch screen", () => {
     await expect(box).toHaveValue("hello\nagain");
     expect(calls).toHaveLength(0);
   });
+});
+
+test("the paperclip beside Send opens the same file picker as Attach", async ({ page }) => {
+  await setup(page);
+  const paperclip = page.locator(".submit-pair").getByRole("button", { name: "Attach files", exact: true });
+  await expect(paperclip).toBeVisible();
+  await expect(paperclip).toHaveAttribute("title", "Attach files");
+  await expect(page.getByRole("button", { name: "Attach", exact: true })).toBeVisible();
+  const chooserPromise = page.waitForEvent("filechooser");
+  await paperclip.click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({ name: "clip.txt", mimeType: "text/plain", buffer: Buffer.from("from paperclip") });
+  await expect(page.locator(".composer .file-chip")).toContainText("clip.txt");
 });
