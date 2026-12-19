@@ -1,3 +1,5 @@
+import { addVideoSpend, type VideoSpend } from "./videoSpend.js";
+
 let database: Promise<IDBDatabase> | undefined;
 
 export function storageWarning() {
@@ -51,4 +53,9 @@ export async function writeRecord<T>(name: string, value: T) {
 
 export function addCost(amount: number) {
   return record<number>("spend", (prior) => (prior ?? 0) + amount).catch(storageWarning);
+}
+
+/** Separate record in the same store, so the chat total stays untouched. */
+export function addVideoCost(amount: number) {
+  return record<VideoSpend>("video-spend", (prior) => addVideoSpend(prior, amount)).catch(storageWarning);
 }

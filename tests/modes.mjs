@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 const html = readFileSync("dist-browser/index.html", "utf8");
 assert.match(html, /content="default-src 'self';/);
 assert.match(html, /connect-src https:\/\/api\.venice\.ai;/);
+assert.match(html, /media-src blob:;/);
 assert.match(html, /manifest-src 'self';/);
 assert.match(html, /<title>Vesta: A Private, Open Source App for Venice AI<\/title>/);
 assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"/);

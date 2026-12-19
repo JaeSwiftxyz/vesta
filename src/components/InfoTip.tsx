@@ -10,11 +10,14 @@ function position(panel: HTMLSpanElement, button: HTMLElement, top?: number) {
   panel.style.top = (top ?? (above ? box.top - panel.offsetHeight - 6 : box.bottom + 6)) + "px";
 }
 
-function positionStats(group: Element) {
+function positionStats(group: Element | null | undefined) {
+  // A stat tip can render outside the stats group (for example while the
+  // workspace switches views), so never assume the group exists.
+  if (!group) return;
   const panels = group.querySelectorAll<HTMLSpanElement>('[role="tooltip"]:popover-open');
   const top = group.getBoundingClientRect().bottom + 6;
   for (const panel of panels) {
-    position(panel, panel.parentElement!, top);
+    if (panel.parentElement) position(panel, panel.parentElement, top);
   }
   const [first, second] = panels;
   if (!first || !second) return;
@@ -41,8 +44,9 @@ export function InfoTip({ label, text, stat = false }: { label: string; text: st
 
   useEffect(() => {
     if (!stat) return;
-    const panel = tip.current!;
-    const group = panel.closest(".topbar-stats")!;
+    const panel = tip.current;
+    if (!panel) return;
+    const group = panel.closest(".topbar-stats");
     const move = () => positionStats(group);
     const dismiss = (event: PointerEvent | KeyboardEvent) => {
       if (event instanceof KeyboardEvent) {
@@ -51,7 +55,7 @@ export function InfoTip({ label, text, stat = false }: { label: string; text: st
         return;
       }
       pinned.current = false;
-      panel.hidePopover();
+      if (panel.matches(":popover-open")) panel.hidePopover();
       move();
     };
     window.addEventListener("resize", move);
@@ -68,15 +72,17 @@ export function InfoTip({ label, text, stat = false }: { label: string; text: st
 
   function show(button: HTMLButtonElement) {
     const panel = tip.current;
-    if (!panel || document.querySelector("dialog:modal")) return;
-    panel.showPopover();
-    if (stat) positionStats(button.closest(".topbar-stats")!);
+    if (!panel || document.querySelector("dialog:modal") || !button.isConnected) return;
+    if (!panel.matches(":popover-open")) panel.showPopover();
+    const group = stat ? button.closest(".topbar-stats") : null;
+    if (group) positionStats(group);
     else position(panel, button);
   }
 
   function hide(button: HTMLButtonElement) {
-    tip.current?.hidePopover();
-    if (stat) positionStats(button.closest(".topbar-stats")!);
+    const panel = tip.current;
+    if (panel?.matches(":popover-open")) panel.hidePopover();
+    if (stat) positionStats(button.closest(".topbar-stats"));
   }
 
   return (

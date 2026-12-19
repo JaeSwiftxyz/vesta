@@ -5,6 +5,8 @@ export interface ChatMessage {
   role: Role;
   content: string;
   images?: string[];
+  /** Details of files attached to a user message. The file text is not saved. */
+  attachments?: import("./lib/attachments.js").AttachmentInfo[];
   modelId?: string;
   /** The model id Venice actually reported serving this reply, from the
    * response stream's own "model" field. May differ from modelId when

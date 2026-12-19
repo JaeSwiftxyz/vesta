@@ -1,4 +1,7 @@
 import { deepEffort } from "../lib/chatRequest";
+import { attachmentInfo } from "../lib/attachments.js";
+import type { AttachedFile } from "../lib/attachments.js";
+import { expandedContent, rememberFiles } from "../lib/fileContext";
 import { PlanError } from "../lib/planErrors";
 import { searchCost } from "../lib/searchCost";
 import type { WebMode } from "../types";
@@ -22,11 +25,12 @@ function toApiMessages(systemPrompt: string, messages: ChatMessage[]): ApiMessag
     apiMessages.push({ role: "system", content: systemPrompt.trim() });
   }
   for (const msg of messages) {
+    const text = expandedContent(msg);
     if (msg.role === "user" && msg.images?.length) {
       apiMessages.push({
         role: "user",
         content: [
-          { type: "text", text: msg.content || " " },
+          { type: "text", text: text || " " },
           ...msg.images.map((url) => ({
             type: "image_url",
             image_url: { url },
@@ -34,7 +38,7 @@ function toApiMessages(systemPrompt: string, messages: ChatMessage[]): ApiMessag
         ],
       });
     } else {
-      apiMessages.push({ role: msg.role, content: msg.content });
+      apiMessages.push({ role: msg.role, content: text });
     }
   }
   return apiMessages;
@@ -152,11 +156,13 @@ export function useStreamChat() {
     }
   }
 
-  function send(options: Options & { userText: string; images?: string[] }) {
+  function send(options: Options & { userText: string; images?: string[]; files?: AttachedFile[] }) {
     const user: ChatMessage = {
       id: uid(), role: "user", createdAt: Date.now(), content: options.userText,
       images: options.images?.length ? options.images : undefined,
+      attachments: options.files?.length ? options.files.map(attachmentInfo) : undefined,
     };
+    if (options.files?.length) rememberFiles(user.id, options.files);
     const history = [...options.history, user];
     return complete({ ...options, history }, history);
   }

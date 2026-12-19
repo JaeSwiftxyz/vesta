@@ -1,6 +1,7 @@
 import { standalone } from "../config/mode";
 import { balance as fetchBalance } from "../services/venice";
-import { addCost, readRecord, writeRecord } from "../lib/indexedDb";
+import { addCost, addVideoCost, readRecord, writeRecord } from "../lib/indexedDb";
+import { addVideoSpend, allTimeUsd, emptyVideoSpend, readVideoSpend, type VideoSpend } from "../lib/videoSpend.js";
 import { useEffect, useState } from "react";
 import type { PromptPreset } from "../types";
 
@@ -43,6 +44,7 @@ export function useBalance(tick: number, connected: boolean) {
 
 export function useSpend() {
   const [totalUsd, setTotalUsd] = useState(0);
+  const [video, setVideo] = useState<VideoSpend>(emptyVideoSpend);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,12 +52,17 @@ export function useSpend() {
       try {
         if (standalone) {
           const total = await readRecord<number>("spend");
-          if (!cancelled) setTotalUsd(total ?? 0);
+          const saved = await readRecord<VideoSpend>("video-spend");
+          if (cancelled) return;
+          setTotalUsd(total ?? 0);
+          setVideo(readVideoSpend(saved));
           return;
         }
         const res = await fetch("/api/spend");
-        const data = (await res.json().catch(() => ({}))) as { totalUsd?: unknown };
-        if (!cancelled && typeof data.totalUsd === "number") setTotalUsd(data.totalUsd);
+        const data = (await res.json().catch(() => ({}))) as { totalUsd?: unknown; video?: unknown };
+        if (cancelled) return;
+        if (typeof data.totalUsd === "number") setTotalUsd(data.totalUsd);
+        setVideo(readVideoSpend(data.video));
       } catch {
         // The chat total still updates even if the disk total cannot be read.
       }
@@ -85,7 +92,30 @@ export function useSpend() {
     }
   }
 
-  return { totalUsd, addSpend };
+  /** Records one finished video at its confirmed USD quote. */
+  async function addVideoSpendUsd(amount: number) {
+    if (!Number.isFinite(amount) || amount < 0) return;
+    // Show it right away. A saved value replaces this when storage answers.
+    setVideo((prior) => addVideoSpend(prior, amount));
+    try {
+      if (standalone) {
+        const saved = await addVideoCost(amount);
+        if (saved) setVideo(readVideoSpend(saved));
+        return;
+      }
+      const res = await fetch("/api/spend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ addVideoUsd: amount }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { video?: unknown };
+      if (res.ok && data.video) setVideo(readVideoSpend(data.video));
+    } catch {
+      // The on-screen total stays for this session.
+    }
+  }
+
+  return { totalUsd, video, allTimeUsd: allTimeUsd(totalUsd, video), addSpend, addVideoSpend: addVideoSpendUsd };
 }
 
 export function usePresets() {

@@ -22,14 +22,20 @@ export function Help() {
           <p>Compare input and output prices in the picker. Uncensored models are pinned first.</p>
           <p>
             <code>[vision]</code> on a model means it can read images you attach.
-            Models without it are <span className="text-only">text-only</span>. The
-            Image button only works on <code>[vision]</code> models.
+            Models without it are <span className="text-only">text-only</span>.
           </p>
           <p>Auto chooses a model for your task and spending limit. Private models use Venice's Private tier, which can include partner infrastructure. Anonymized models may run on other providers' servers. Choose Private only in Advanced to limit Auto to Private models.</p>
           <p>Web Auto lets Venice decide when to search. Each search adds about $0.01. Web Off stops searches and link reading. Deep favors reasoning models and may cost more. Thinking details stay in this session.</p>
         </div>
         <div className="help-section">
+          <h3>Create a video</h3>
+          <p>Choose Video and describe your scene. Auto compares live prices. Manual lets you choose a model. Enhance prompt uses separate text credits. Review the prompt and quote before generating.</p>
+          <p>Stop checking pauses updates only. Keep Vesta open until the video finishes. Recent videos saves up to 12 clips and 150 MB on this device, removing the oldest first. Download any clips you want to keep. Finished videos are added to Estimated cost.</p>
+        </div>
+        <div className="help-section">
           <h3>Chat controls</h3>
+          <p>Enter adds a line. On desktop, Ctrl+Enter or Cmd+Enter sends your message. You can turn on Enter to send in Settings.</p>
+          <p>Attach up to four documents and four images. Vesta reads PDF, text, code, CSV, JSON and Markdown files on your device. Extracted text goes to Venice with your messages in this chat until you reload. After that, attach the files again.</p>
           <p><strong>Instructions</strong> are standing rules the model follows for this chat. Pick or save a preset. The button shows which one is on.</p>
           <p><strong>Ask another model</strong> sends your last question to a different model so you can compare answers.</p>
           <p>Use <strong>Save chat</strong> to download this chat as a Markdown file, which is plain text with simple formatting.</p>

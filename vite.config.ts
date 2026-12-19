@@ -20,7 +20,7 @@ function envPort(raw: string | undefined, fallback: number): number {
   return n;
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const browser = mode === "browser";
   const standalone = browser || mode === "desktop";
   const faq = browser ? readFaq() : [];
@@ -33,7 +33,7 @@ export default defineConfig(({ mode }) => {
         name: "Vesta",
         alternateName: ["Venice Chat"],
         description: "Free, private, open source chat app for Venice AI. Use your API credits, uncensored models and see each reply's cost. Browser, Windows or Mac.",
-        softwareVersion: "1.1.0",
+        softwareVersion: "1.2.0",
         url: site,
         downloadUrl: repo + "/releases/latest",
         screenshot: "https://raw.githubusercontent.com/TheBlockchainGods/vesta/main/docs/screenshots/chat.png",
@@ -42,6 +42,7 @@ export default defineConfig(({ mode }) => {
         isAccessibleForFree: true,
         offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
         featureList: [
+          "Video generation with live USD quotes",
           "Estimated cost of every reply",
           "USD and DIEM balance display",
           "Uncensored models listed first",
@@ -67,25 +68,34 @@ export default defineConfig(({ mode }) => {
   const csp = [
     "default-src 'self'", "base-uri 'none'", "object-src 'none'", "script-src 'self'",
     "script-src-attr 'none'", "style-src 'self'", "style-src-attr 'none'", "font-src 'self'",
-    "img-src 'self' data: blob:", "connect-src https://api.venice.ai", "media-src 'none'",
-    "frame-src 'none'", "worker-src 'none'", "manifest-src 'self'", "form-action 'none'"
+    "img-src 'self' data: blob:", "connect-src https://api.venice.ai", "media-src blob:",
+    "frame-src 'none'", "worker-src 'self'", "manifest-src 'self'", "form-action 'none'"
   ].join("; ");
   let revision = "";
   if (standalone && process.env.GITHUB_ACTIONS === "true") {
     revision = process.env.GITHUB_SHA ?? "";
     if (!/^[a-f0-9]{40}$/.test(revision)) throw new Error("Missing build revision");
   }
-  const env = standalone ? {} : loadEnv(mode, process.cwd(), "");
+  const env = standalone || command === "build" ? {} : loadEnv(mode, process.cwd(), "");
   const webPort = envPort(env.VENICE_CHAT_WEB_PORT, 5173);
   const apiPort = envPort(env.VENICE_CHAT_PORT, 8787);
 
   return {
     base: "/",
+    envDir: standalone || command === "build" ? false : process.cwd(),
     define: { __REVISION__: JSON.stringify(revision), __VESTA_FAQ__: JSON.stringify(faq) },
-    ...(standalone && {
-      envDir: "pages",
-      build: { outDir: browser ? "dist-browser" : "dist-desktop", assetsInlineLimit: 0 },
-    }),
+    build: {
+      ...(standalone && { outDir: browser ? "dist-browser" : "dist-desktop", assetsInlineLimit: 0 }),
+      rollupOptions: {
+        output: {
+          // Keeps the first page load split into steady chunks that cache well.
+          manualChunks(id: string) {
+            if (/node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return "react";
+            if (/node_modules[\\/](react-markdown|remark-[^\\/]+|rehype-[^\\/]+|micromark[^\\/]*|mdast-[^\\/]+|hast-[^\\/]+|unified|unist-[^\\/]+|vfile[^\\/]*|decode-named-character-reference|character-entities[^\\/]*|property-information|space-separated-tokens|comma-separated-tokens|trim-lines|trough|bail|devlop|is-plain-obj|ccount|markdown-table|zwitch|html-url-attributes|estree-util-is-identifier-name|longest-streak|parse-entities|stringify-entities)[\\/]/.test(id)) return "markdown";
+          },
+        },
+      },
+    },
     plugins: [react(), browser && {
       name: "pages-cname",
       apply: "build",

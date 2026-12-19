@@ -7,6 +7,8 @@ import remarkGfm from "remark-gfm";
 import type { ChatMessage } from "../types";
 
 import { CopyButton } from "./CopyButton";
+import { SentFiles } from "./AttachmentChips";
+import { hasFileText } from "../lib/fileContext";
 import { ReasoningPanel } from "./ReasoningPanel";
 import { SourceChips } from "./SourceChips";
 import type { Thought } from "../hooks/useStreamChat";
@@ -58,6 +60,8 @@ export const MessageBubble = memo(function MessageBubble({ message, thought }: {
           ))}
         </div>
       ) : null}
+
+      {message.attachments?.length ? <SentFiles files={message.attachments} kept={hasFileText(message)} /> : null}
 
       {message.fallbackFrom && <p className="reply-note">Your Venice plan does not include {message.fallbackFrom}. Auto used {answeredBy} instead.</p>}
       {thought && <ReasoningPanel thought={thought} />}

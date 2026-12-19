@@ -123,10 +123,10 @@ test.describe("Auto model picker and image gating", () => {
       await expect(page.getByRole("button", { name: "About Auto" })).toBeVisible();
 
       // Auto drives supportsVision even though no specific model is selected.
-      const imageButton = page.getByRole("button", { name: "Image", exact: true });
+      const imageButton = page.getByRole("button", { name: "Attach", exact: true });
       await expect(imageButton).toBeVisible();
-      await page.getByRole("button", { name: "About Image" }).hover();
-      await expect(page.getByRole("tooltip")).toHaveText(/Auto will choose a model that can understand them/);
+      await page.getByRole("button", { name: "About Attach" }).hover();
+      await expect(page.getByRole("tooltip")).toHaveText(/Images need a model that can read them, and Auto will choose one/);
 
       await page.locator(".composer textarea").fill("Hello there");
       await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -146,7 +146,7 @@ test.describe("Auto with no eligible model", () => {
     const requests: unknown[] = [];
     await mockLocal(page, { models: [cheapText], defaultModel: cheapText.id, chatModel: "auto" }, requests);
     await page.goto("/local/");
-    // Auto is active (no specific model selected), so the Image button is
+    // Auto is active (no specific model selected), so the Attach button is
     // enabled even though the only model Venice reports cannot read images.
     await page.locator('input[type="file"]').setInputFiles({
       name: "pixel.png",
@@ -248,7 +248,7 @@ test.describe("Pending images survive a pre-key send", () => {
         id: "fixture-chat",
         title: "New chat",
         // Auto was selected and saved for this chat on an earlier visit
-        // (with a key connected), so the Image button is already enabled
+        // (with a key connected), so the Attach button is already enabled
         // through autoSelected even though no key is connected right now
         // and the model list has not loaded yet.
         model: "auto",

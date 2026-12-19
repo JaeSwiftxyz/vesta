@@ -79,7 +79,17 @@ export function Safety({ panel }: { panel: RefObject<HTMLDialogElement | null> }
     </Popup>;
 }
 
-export function Settings({ connected, remembered, failed, save, close, cancel, openSafety }: {
+function EnterSetting({ enterSends, onEnterSends }: { enterSends: boolean; onEnterSends: (value: boolean) => void }) {
+  return <>
+    <label className="preference"><input type="checkbox" checked={enterSends}
+      onChange={event => onEnterSends(event.target.checked)} /> Press Enter to send on desktop</label>
+    <p>Off by default, so Enter adds a new line and Ctrl+Enter or Cmd+Enter sends. On phones and tablets, Enter always adds a new line.</p>
+  </>;
+}
+
+export function Settings({ enterSends, onEnterSends, connected, remembered, failed, save, close, cancel, openSafety }: {
+  enterSends: boolean;
+  onEnterSends: (value: boolean) => void;
   connected: boolean;
   remembered: boolean;
   failed: boolean;
@@ -107,6 +117,7 @@ export function Settings({ connected, remembered, failed, save, close, cancel, o
   if (!standalone) return <>
     <h2>Settings</h2>
     <p>Your Venice API key is set in the .env file on this computer. Restart Vesta after changing it.</p>
+    <EnterSetting enterSends={enterSends} onEnterSends={onEnterSends} />
     <div className="key-actions">
       <Link href={apiSettings}>Venice API settings</Link>
       <button type="button" className="text-link" onClick={openSafety}>Is this safe?</button>
@@ -132,6 +143,7 @@ export function Settings({ connected, remembered, failed, save, close, cancel, o
     </div>
     <label className="remember"><input type="checkbox" ref={check} defaultChecked={remembered} /> Remember on this device</label>
     <p>Do not use Remember on a shared computer.</p>
+    <EnterSetting enterSends={enterSends} onEnterSends={onEnterSends} />
     <div className="key-actions">
       <button className="btn btn-primary" disabled={busy}>Save key</button>
       <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void submit(true)}>Forget key</button>

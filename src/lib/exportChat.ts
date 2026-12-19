@@ -10,6 +10,7 @@ export function downloadChatMarkdown(chat: ChatSession): void {
     const who =
       message.role === "user" ? "You" : message.modelId ? `Assistant (${message.modelId})` : "Assistant";
     lines.push(`## ${who}`, "", message.content || "", "");
+    if (message.attachments?.length) lines.push(`Attached files: ${message.attachments.map(f => f.name).join(", ")}`, "");
   }
   lines.push(
     "## Costs",

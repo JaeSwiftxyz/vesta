@@ -32,7 +32,7 @@ export function chooseAutoModel(models, request = {}) {
     needsCodeOrReasoning: deep, manualId, ceiling } = request;
   const count = request.imageCount ?? totalImageCount(messages, pendingImageCount);
   const task = promptIntent(draftText, messages);
-  const tokens = estimateRequestPromptTokens(request.systemPrompt, messages, draftText, pendingImageCount);
+  const tokens = estimateRequestPromptTokens(request.systemPrompt, messages, draftText, pendingImageCount, request.pendingFileChars);
   const blocked = reason => ({ modelId: null, candidates: [], reason });
   const generic = "Auto could not find a model that fits this request. Try changing your settings or choose a model yourself.";
   const privacy = "Auto could not find a Private model for this request. Keep Private only on and change your request, or turn it off to allow Anonymized models.";

@@ -12,6 +12,14 @@ Follow Josh: [X @TBG_JUST_G](https://x.com/TBG_JUST_G) | [LinkedIn](https://link
 
 Live app: [vesta.theblockchaingods.com](https://vesta.theblockchaingods.com)
 
+## Video generation in v1.2.0
+
+Open **Video** to describe a scene or attach a JPEG, PNG or WebP file up to 8 MB. Choose **Animate** for a starting frame or **Reference** for visual guidance. Auto checks compatible live Venice models and prices. Manual lets you compare quotes and choose the model and settings yourself. Audio support does not guarantee exact spoken dialogue.
+
+**Prepare video** can spend separate text credits if Enhance prompt is enabled. Review or edit the result before generating. Vesta rechecks the live USD quote and your shared price ceiling immediately before submission. Venice does not lock the price. Each finished video is added to Estimated cost at the quote Vesta confirmed, and shows as Last video, Videos and All time. Prompt enhancement is not included. Check your Venice balance for actual charges.
+
+You can keep chatting or stop and resume checking the same job. Stopping checks does not cancel a purchase. Keep the session open and download your MP4 before leaving or changing keys. Vesta limits previews to 256 MiB. Desktop saves to Downloads. Vesta asks Venice to clean up after validating the downloaded video. Video files and one-time links stay out of chat history.
+
 ## What's new: Auto v2
 
 Updated December 18, 2026. Live now in the browser app.

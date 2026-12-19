@@ -6,7 +6,8 @@ export function estimateRequestPromptTokens(
   systemPrompt: string,
   messages: ChatMessage[],
   draftText: string,
-  pendingImageCount: number
+  pendingImageCount: number,
+  pendingFileChars?: number
 ): number;
 
 export function estimateRequestCostUsd(
@@ -15,6 +16,7 @@ export function estimateRequestCostUsd(
     messages: ChatMessage[];
     draftText: string;
     pendingImageCount: number;
+    pendingFileChars?: number;
     web?: string;
     deep?: boolean;
     maxTokens: number | null;

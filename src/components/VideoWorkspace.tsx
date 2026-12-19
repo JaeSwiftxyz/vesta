@@ -1,0 +1,348 @@
+import { useId, useRef, useState, type ReactNode } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { desktop } from "../config/mode";
+import type { VideoRecord } from "../lib/videoHistoryDb";
+import { useVideo, usd } from "../hooks/useVideo";
+import { durationOptions, modelResolution, resolutionKey, resolutionLabel, visibleResolutions, type Input } from "../lib/videoRouter";
+import { enabledLimit } from "../lib/priceCeiling";
+import { InfoTip } from "./InfoTip";
+import type { PriceCeilingSettings, VeniceModel } from "../types";
+
+export const videoTips = {
+  mode: "Auto compares live prices across compatible models for you, while Manual lets you pick the exact model and settings.",
+  quality: "Best Quality favors the strongest models, Balanced weighs quality against price, and Fast & Cheap picks the lowest verified price.",
+  shape: "The frame of your video, such as 16:9 for widescreen, 9:16 for phones or 1:1 for square.",
+  duration: "How long the clip runs, and longer clips usually cost more.",
+  resolution: "How sharp the video looks, and higher resolutions usually cost more and take longer.",
+  sound: "Auto adds sound when a model can, With Sound only uses models that make audio, and Silent skips models that always add sound.",
+  ceiling: "Vesta will not show or submit a video whose live USD quote is above this amount.",
+  enhance: "A private Venice text model rewrites your idea into a detailed video prompt first, using a small amount of separate text credits.",
+};
+const ACCEPT = ["image/jpeg", "image/png", "image/webp"];
+const shapeName: Record<string, string> = { "16:9": "Landscape", "9:16": "Vertical", "1:1": "Square" };
+
+function Field({ id, label, tip, children, className = "" }: {
+  id?: string; label: string; tip?: string; children: ReactNode; className?: string;
+}) {
+  return <div className={"vfield " + className}>
+    <div className="vfield-head">
+      {id ? <label htmlFor={id}>{label}</label> : <span>{label}</span>}
+      {tip && <InfoTip label={label} text={tip} />}
+    </div>
+    {children}
+  </div>;
+}
+
+function Choice({ id, label, tip, value, options, set, placeholder = "Auto" }: {
+  id: string; label: string; tip?: string; value: string; options: { value: string; label: string }[];
+  set: (v: string) => void; placeholder?: string;
+}) {
+  return <Field id={id} label={label} tip={tip}>
+    <select id={id} value={value} onChange={e => set(e.target.value)}>
+      <option value="">{placeholder}</option>
+      {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  </Field>;
+}
+
+function size(bytes: number) {
+  return bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB";
+}
+
+export default function VideoWorkspace({ active, texts, cap, update, balance, spent }: {
+  active: boolean; texts: VeniceModel[]; cap: PriceCeilingSettings;
+  update: (c: PriceCeilingSettings) => void; balance: () => void; spent: (usd: number) => void;
+}) {
+  const v = useVideo(active, texts, cap, balance, spent);
+  const { settings: s, edit, offer: o, stage, job, output } = v;
+  const uid = useId();
+  const [confirmClear, setConfirmClear] = useState(false);
+  const player = useRef<HTMLVideoElement>(null);
+  const current = v.recent.find(clip => clip.id === v.playing);
+
+  async function download(clip: VideoRecord) {
+    if (desktop) {
+      try {
+        const name = await invoke<string>("video_save_history", await clip.blob.arrayBuffer());
+        v.setMessage("Saved " + name + " to Downloads.");
+      } catch {
+        v.setMessage("Could not save the file. Check your Downloads folder and disk space.");
+      }
+      return;
+    }
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(clip.blob);
+    link.href = url;
+    link.download = "Vesta.mp4";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const [manual, setManual] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("");
+  const [price, setPrice] = useState("");
+  const [reading, setReading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [file, setFile] = useState<{ name: string; size: number }>();
+  const picker = useRef<HTMLInputElement>(null);
+  const selected = v.models.find(m => m.id === s.manual);
+  const pool = selected ? [selected] : v.models;
+  const matches = v.models.filter(m => (m.name + " " + m.id).toLowerCase().includes(search.toLowerCase()) &&
+    (!filter || m.inputs.includes(filter as Input)) && (!s.resolution || !!modelResolution(m, s.resolution)) &&
+    (s.sound === "Auto" || (s.sound === "Silent" ? !m.fixedAudio : m.audio || m.fixedAudio)));
+  const locked = !!stage || reading || !!job;
+
+  function image(next?: File) {
+    if (!next || locked) return;
+    if (!ACCEPT.includes(next.type) || next.size > 8 * 1024 * 1024) {
+      v.setMessage("Choose a JPEG, PNG or WebP image up to 8 MB."); return;
+    }
+    edit({ image: "", input: "Text" }); setReading(true);
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setReading(false);
+      if (typeof reader.result === "string") {
+        setFile({ name: next.name || "Pasted image", size: next.size });
+        edit({ image: reader.result, input: /reference|same character/i.test(s.prompt) ? "Reference" : "Animate" });
+      } else v.setMessage("Could not read this image.");
+    };
+    reader.readAsDataURL(next);
+  }
+  function removeImage() {
+    setFile(undefined);
+    edit({ image: "", input: "Text" });
+  }
+  function firstImage(list?: FileList | null) {
+    return list ? Array.from(list).find(f => f.type.startsWith("image/")) ?? list[0] : undefined;
+  }
+
+  const durations = durationOptions(pool).map(d => ({ value: d, label: d }));
+  const resolutions = visibleResolutions(v.models, selected).map(k => ({ value: k, label: resolutionLabel(k) }));
+  const shapes = [...new Set([...(selected?.shapes.length ? [] : ["16:9", "9:16", "1:1"]), ...pool.flatMap(m => m.shapes)])]
+    .map(a => ({ value: a, label: shapeName[a] ? a + " " + shapeName[a] : a }));
+  const polling = job && !output;
+  const ceiling = <Field label="Price ceiling" tip={videoTips.ceiling} className="vfield-ceiling">
+    <div className="ceiling-row">
+      <label className="switch">
+        <input type="checkbox" role="switch" aria-label="Price ceiling" checked={cap.enabled}
+          onChange={e => update({ enabled: e.target.checked, maxUsd: enabledLimit(cap.maxUsd) })} />
+        <span aria-hidden="true">{cap.enabled ? "On" : "Off"}</span>
+      </label>
+      {cap.enabled && <label className="money">
+        <span aria-hidden="true">$</span>
+        <input type="number" min="0" step="any" aria-label="Maximum USD" value={cap.maxUsd || ""}
+          onChange={e => update({ ...cap, maxUsd: Number(e.target.value) })} />
+      </label>}
+    </div>
+  </Field>;
+
+  return <section className="video-work" aria-label="Video studio" hidden={!active}
+    onPaste={e => {
+      const pasted = firstImage(e.clipboardData.files);
+      if (pasted && !job && !output) { e.preventDefault(); image(pasted); }
+    }}>
+    <div className="video-inner">
+      <header className="video-head">
+        <div>
+          <p className="video-eyebrow">Video studio</p>
+          <h2>{output ? "Your video" : job ? "Creating your video" : "Create a video"}</h2>
+        </div>
+        {!job && !output && <div className="video-mode">
+          <div className="segmented" role="group" aria-label="Video mode">
+            {["Auto", "Manual"].map(mode => <button key={mode} type="button" className="btn" disabled={!!stage}
+              aria-pressed={manual === (mode === "Manual")} onClick={() => {
+                setManual(mode === "Manual"); edit({ manual: "", negative: "" }); v.setEnhance(mode === "Auto" && !v.original);
+              }}>{mode}</button>)}
+          </div>
+          <InfoTip label="Auto and Manual" text={videoTips.mode} />
+        </div>}
+      </header>
+
+      {active && !job && !output && <fieldset disabled={!!stage || reading}>
+        <div className="video-panel prompt-panel">
+          <label htmlFor={uid + "prompt"}>{v.original ? "Enhanced prompt" : "Describe your video"}</label>
+          <textarea id={uid + "prompt"} rows={4} placeholder="A slow flight over a misty forest at sunrise"
+            value={s.prompt} onChange={e => edit({ prompt: e.target.value })} />
+          <div className="prompt-foot">
+            <div className="enhance">
+              <label className="check">
+                <input type="checkbox" checked={v.enhance} onChange={e => { v.setEnhance(e.target.checked); edit({}); }} />
+                Enhance prompt
+              </label>
+              <InfoTip label="Enhance prompt" text={videoTips.enhance} />
+            </div>
+            <div className="prompt-meta">
+              {v.original && <button type="button" className="btn btn-ghost tiny" onClick={() => { edit({ prompt: v.original, hint: "" }); v.setOriginal(""); }}>Use original</button>}
+              <small>{[...s.prompt].length.toLocaleString()} characters{selected && " of " + selected.limit.toLocaleString()}</small>
+            </div>
+          </div>
+          {v.enhance && <small className="enhance-note">{v.textModel ? "Uses separate Venice text credits with " + v.textModel.name + ". " +
+            (v.cost === "unknown" ? "Price unavailable." : "Estimated cost " + usd(Number(v.cost.toPrecision(4))) + ".") : "No text model available. Your original prompt will be used."}</small>}
+        </div>
+
+        <div className={"video-drop" + (dragging ? " dragging" : "") + (s.image ? " filled" : "")}
+          onDragOver={e => { e.preventDefault(); if (!locked) setDragging(true); }}
+          onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
+          onDrop={e => { e.preventDefault(); setDragging(false); image(firstImage(e.dataTransfer.files)); }}>
+          <input ref={picker} type="file" accept={ACCEPT.join(",")} hidden tabIndex={-1}
+            onChange={e => { image(e.target.files?.[0]); e.target.value = ""; }} />
+          {s.image ? <div className="drop-preview">
+            <img src={s.image} alt="Video input" />
+            <div className="drop-info">
+              <strong>{file?.name ?? "Image added"}</strong>
+              <small>{file ? size(file.size) + ". " : ""}Sent to Venice only when you generate.</small>
+              <div className="segmented small" role="group" aria-label="Use image as">
+                {(["Animate", "Reference"] as const).map(kind => <button key={kind} type="button" className="btn"
+                  aria-pressed={s.input === kind} onClick={() => edit({ input: kind })}>{kind}</button>)}
+              </div>
+            </div>
+            <div className="drop-actions">
+              <button type="button" className="btn btn-ghost" onClick={() => picker.current?.click()}>Replace</button>
+              <button type="button" className="btn btn-ghost" onClick={removeImage}>Remove image</button>
+            </div>
+          </div> : <button type="button" className="drop-target" onClick={() => picker.current?.click()}
+            aria-describedby={uid + "drop-help"}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="1.8" /><path d="m21 16-5-5-9 9" />
+            </svg>
+            <span className="drop-title">{reading ? "Reading image" : "Add a starting image"}</span>
+            <span className="drop-help" id={uid + "drop-help"}>Optional. Drop, paste or click to browse. JPEG, PNG or WebP up to 8 MB.</span>
+          </button>}
+        </div>
+
+        {manual && <div className="video-panel">
+          <div className="video-grid three">
+            <Field id={uid + "search"} label="Search models">
+              <input id={uid + "search"} value={search} placeholder="Name or ID" onChange={e => { setSearch(e.target.value); edit({ manual: "" }); }} />
+            </Field>
+            <Choice id={uid + "filter"} label="Input filter" value={filter} placeholder="All types"
+              options={["Text", "Animate", "Reference"].map(x => ({ value: x, label: x }))}
+              set={value => { setFilter(value); edit({ manual: "" }); }} />
+            <Field id={uid + "model"} label="Video model">
+              <select id={uid + "model"} value={s.manual} onChange={e => edit({ manual: e.target.value, duration: "", shape: "", resolution: "" })}>
+                <option value="">Choose a model</option>
+                {matches.map(m => <option key={m.id} value={m.id}>{m.name} ({m.inputs.join(", ")}{m.audio ? ", Sound" : m.fixedAudio ? ", Built in sound" : ""})</option>)}
+              </select>
+            </Field>
+          </div>
+        </div>}
+
+        <div className="video-panel">
+          <div className="video-grid">
+            {!manual && <Choice id={uid + "quality"} label="Quality" tip={videoTips.quality}
+              value={s.quality === "Best Quality" ? "" : s.quality} placeholder="Best Quality"
+              options={["Balanced", "Fast & Cheap"].map(x => ({ value: x, label: x }))}
+              set={quality => edit({ quality: quality || "Best Quality" })} />}
+            <Choice id={uid + "shape"} label="Shape" tip={videoTips.shape} value={s.shape} options={shapes} set={shape => edit({ shape })} />
+            {manual && <Choice id={uid + "sound"} label="Sound" tip={videoTips.sound} value={s.sound === "Auto" ? "" : s.sound}
+              options={["With Sound", "Silent"].map(x => ({ value: x, label: x }))} set={sound => edit({ sound: sound || "Auto" })} />}
+            <Choice id={uid + "duration"} label="Duration" tip={videoTips.duration} value={s.duration} options={durations} set={duration => edit({ duration })} />
+            <Choice id={uid + "resolution"} label="Resolution" tip={videoTips.resolution} value={s.resolution ? resolutionKey(s.resolution) : ""}
+              options={resolutions} set={resolution => edit({ resolution })} />
+            {!manual && <Choice id={uid + "sound"} label="Sound" tip={videoTips.sound} value={s.sound === "Auto" ? "" : s.sound}
+              options={["With Sound", "Silent"].map(x => ({ value: x, label: x }))} set={sound => edit({ sound: sound || "Auto" })} />}
+            {manual && <Field id={uid + "negative"} label="Exclude from video">
+              <input id={uid + "negative"} value={s.negative} placeholder="Blur, text, watermarks" onChange={e => edit({ negative: e.target.value })} />
+            </Field>}
+            {ceiling}
+          </div>
+        </div>
+
+        {v.warning && <p role="alert">{v.warning}</p>}
+        <div className="video-actions">
+          <button type="button" className="btn btn-primary" disabled={!!v.warning || !s.prompt.trim() || !v.models.length ||
+            (manual && !matches.some(m => m.id === s.manual))} onClick={() => void v.prepare()}>Prepare video</button>
+          {manual && <button type="button" className="btn" disabled={!s.prompt.trim() || !matches.length || !!v.warning}
+            onClick={() => void v.prepare(matches)}>Compare model prices</button>}
+          <button type="button" className="btn btn-ghost refresh" onClick={() => void v.discover()}>Refresh models</button>
+        </div>
+
+        {v.offers.length > 0 && <details className="video-panel compare" open={manual && !o}><summary>Compare live prices</summary>
+          <label>Filter by maximum USD<input type="number" step="any" value={price} onChange={e => setPrice(e.target.value)} /></label>
+          {v.offers.slice().sort((a, b) => a.price - b.price).filter(item => !price || item.price <= Number(price)).map(item =>
+            <button key={JSON.stringify(item.quote)} className="btn compare-row" onClick={() => {
+              setManual(true); v.setEnhance(false); setSearch(""); setFilter("");
+              edit({ manual: item.m.id, resolution: item.quote.resolution ? resolutionKey(item.quote.resolution) : "", duration: item.quote.duration });
+            }}><span>{item.m.name}</span> <span>{[item.quote.resolution && resolutionLabel(item.quote.resolution), item.quote.duration].filter(Boolean).join(" ")}</span> <strong>{usd(item.price)}</strong></button>)}
+        </details>}
+
+        {o && <article className="video-card quote-card">
+          <div className="quote-head">
+            <div>
+              <p className="video-eyebrow">Live quote</p>
+              <h3>{o.m.name}</h3>
+            </div>
+            <strong className="quote-price">{usd(o.price)} <span>USD</span></strong>
+          </div>
+          <p>{manual ? "Your selected model." : s.quality === "Fast & Cheap" ? "Lowest verified price for your settings." :
+            "Chosen for " + (o.sound ? "sound and " : "") +
+            (s.input === "Text" ? "text to video" : s.input === "Animate" ? "image animation" : "reference support") +
+            (cap.enabled ? " within your limit." : " at the selected quality.")}</p>
+          <ul className="quote-specs" aria-label="Video settings">
+            {[o.quote.duration, o.quote.resolution && resolutionLabel(o.quote.resolution), o.quote.aspect_ratio,
+              o.quote.audio === true ? "Sound on" : o.m.fixedAudio ? "Built in sound" : "Silent"].filter(Boolean).map(x => <li key={x as string}>{x}</li>)}
+          </ul>
+          <p className="quote-note">Venice can change this price. Vesta checks it again before submitting. Review your prompt above.</p>
+          <button type="button" className="btn btn-primary" onClick={() => void v.generate()}>Generate video for {usd(o.price)}</button>
+        </article>}
+      </fieldset>}
+
+      <div role="status" className="video-status">
+        {stage && <><p>{stage}{v.percent !== undefined ? " (estimated " + v.percent + "%)" : ""}</p>
+          <progress value={v.percent} max={100} aria-label="Video progress" /></>}
+        {polling && <><p>Venice may keep generating and charging you if you stop checking. Keep Vesta open to retrieve this video.</p>
+          <button className="btn" onClick={stage ? v.stop : v.resume}>{stage ? "Stop checking" : "Resume checking"}</button></>}
+      </div>
+      {output && <article className="video-card output-card">
+        <video ref={player} controls playsInline src={output.url} onError={() => v.setMessage("Preview is unavailable. Download the MP4 to play it on your device.")} />
+        {current && <p>{current.prompt}</p>}
+        <div className="video-actions">
+          {output.handle ? <button className="btn btn-primary" onClick={() => void invoke<string>("video_save", { handle: output.handle })
+            .then(name => v.setMessage("Saved " + name + " to Downloads."), () => v.setMessage("Could not save the file. Check your Downloads folder and disk space."))}>Download MP4</button> :
+            desktop && current ? <button className="btn btn-primary" onClick={() => void download(current)}>Download MP4</button> :
+            <a download="Vesta.mp4" className="btn btn-primary" href={output.url}>Download MP4</a>}
+          <button className="btn" disabled={!!stage} onClick={v.reset}>Edit prompt</button>
+          <button className="btn" disabled={!!stage} onClick={() => { v.reset(); v.setOriginal(""); setFile(undefined); edit({ prompt: "", image: "", input: "Text", hint: "" }); v.setEnhance(!manual); }}>Create another</button>
+        </div>
+        {v.cleanupPending && <p>Your video is safe here. Venice cleanup is pending. <button disabled={!!stage} className="btn" onClick={v.resume}>Retry cleanup</button></p>}
+      </article>}
+      {v.message && <p role="alert">{v.message}</p>}
+      <section className="recent-videos" aria-label="Recent videos">
+        <div className="video-head">
+          <h3>Recent videos</h3>
+          {!!v.recent.length && (confirmClear ? <div className="video-actions">
+            <span>Delete all saved videos?</span>
+            <button className="btn" onClick={() => setConfirmClear(false)}>Cancel</button>
+            <button className="btn" onClick={() => {
+              setConfirmClear(false);
+              void v.updateHistory("clear");
+            }}>Confirm clear all</button>
+          </div> : <button className="btn" onClick={() => setConfirmClear(true)}>Clear all</button>)}
+        </div>
+        <small>Saved only on this device (up to 12 recent videos). Clearing site data removes them.</small>
+        {v.historyError && <p role="alert">{v.historyError}</p>}
+        {!!v.recent.length && <div className="recent-strip">
+          {v.recent.map(clip => <article key={clip.id} className="video-card" aria-current={current === clip}>
+            <strong title={clip.prompt}>{clip.prompt}</strong>
+            <small>{new Date(clip.createdAt).toLocaleString()}<br />
+              {[clip.model, clip.duration, clip.resolution, size(clip.sizeBytes), usd(clip.estimatedCostUsd)].filter(Boolean).join(" / ")}</small>
+            <div className="video-actions">
+              <button className="btn" disabled={locked} onClick={() => {
+                v.replay(clip);
+                requestAnimationFrame(() => {
+                  player.current?.scrollIntoView({block: "center"});
+                  void player.current?.play().catch(() => {});
+                });
+              }}>Replay</button>
+              <button className="btn" onClick={() => void download(clip)}>Download</button>
+              <button className="btn" onClick={() => {
+                setConfirmClear(false);
+                void v.updateHistory({remove: clip.id});
+              }}>Delete</button>
+            </div>
+          </article>)}
+        </div>}
+      </section>
+    </div>
+  </section>;
+}

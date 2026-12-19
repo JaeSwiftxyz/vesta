@@ -13,12 +13,13 @@ struct Stored {
 
 pub struct Account {
     stored: Mutex<Stored>,
+    pub video_reset: watch::Sender<u64>,
     pub cancel: watch::Sender<u64>,
 }
 
 impl Default for Account {
     fn default() -> Self {
-        Self { stored: Mutex::default(), cancel: watch::channel(0).0 }
+        Self { stored: Mutex::default(), video_reset: watch::channel(0).0, cancel: watch::channel(0).0 }
     }
 }
 
@@ -75,6 +76,7 @@ pub fn save(state: State<Account>, value: String, remember: bool) -> Result<(), 
         remove()?;
     }
     state.abort();
+    state.video_reset.send_modify(|v| *v = v.wrapping_add(1));
     *stored = Stored { value: Some(next), remembered: remember, loaded: true };
     Ok(())
 }
@@ -83,6 +85,7 @@ pub fn save(state: State<Account>, value: String, remember: bool) -> Result<(), 
 pub fn forget(state: State<Account>) -> Result<(), ()> {
     let mut stored = state.stored.lock().map_err(|_| ())?;
     state.abort();
+    state.video_reset.send_modify(|v| *v = v.wrapping_add(1));
     *stored = Stored { loaded: true, ..Default::default() };
     remove()
 }

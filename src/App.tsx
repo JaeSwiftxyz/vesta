@@ -1,3 +1,5 @@
+import "./components/video.css";
+import { lazy, Suspense } from "react";
 import { browser, standalone } from "./config/mode";
 import { changeCredential, watchCredentials } from "./services/credentials";
 import { GetStarted, Safety, Settings } from "./components/Trust";
@@ -21,10 +23,15 @@ import { useChats } from "./hooks/useChats";
 import { useStreamChat } from "./hooks/useStreamChat";
 import { downloadChatMarkdown } from "./lib/exportChat";
 import { conversationKey, estimateConversationTokens } from "./lib/tokens";
+import { defaultPrompt, totalFileChars } from "./lib/attachments.js";
+import type { AttachedFile } from "./lib/attachments.js";
+import { ENTER_SENDS_KEY } from "./lib/enterKey.js";
+import { expandedContent } from "./lib/fileContext";
 import { formatBalanceAmount } from "./lib/pricing";
 import { AUTO_MODEL_ID, chooseAutoModel, isAutoSentinelSafe } from "./lib/autoRouter";
 import type { AutoIntent, ChatMessage, ChatSession, PriceCeilingSettings, ReplyUsage, VeniceModel } from "./types";
 
+const VideoWorkspace = lazy(() => import("./components/VideoWorkspace"));
 const CONTROLS_PREFERENCE = "venice-chat-controls-collapsed";
 const COMPACT_CONTROLS = "(max-width: 768px)";
 // New storage key for Phase 1's optional price ceiling. Does not reuse or
@@ -38,6 +45,14 @@ function readControlsPreference() {
     const value = localStorage.getItem(CONTROLS_PREFERENCE);
     if (value === "true" || value === "false") return value === "true";
   } catch { /* The responsive default also works without storage. */ }
+}
+
+function readEnterSends() {
+  try {
+    return localStorage.getItem(ENTER_SENDS_KEY) === "true";
+  } catch {
+    return false;
+  }
 }
 
 function readPriceCeilingPreference(): PriceCeilingSettings {
@@ -54,6 +69,8 @@ function readPriceCeilingPreference(): PriceCeilingSettings {
 }
 
 export default function App() {
+  const [openedVideo,setOpenedVideo] = useState(false);
+  const [video,setVideo] = useState(false);
   const [models, setModels] = useState<VeniceModel[]>([]);
   const defaultModel = AUTO_MODEL_ID;
   const [bootError, setBootError] = useState<string | null>(null);
@@ -74,6 +91,15 @@ export default function App() {
   const [compactControls, setCompactControls] = useState(() => matchMedia(COMPACT_CONTROLS).matches);
   const controlsCollapsed = controlsPreference ?? compactControls;
   const [images, setImages] = useState<string[]>([]);
+  const [files, setFiles] = useState<AttachedFile[]>([]);
+  const [enterSends, setEnterSends] = useState(readEnterSends);
+
+  function updateEnterSends(next: boolean) {
+    setEnterSends(next);
+    try {
+      localStorage.setItem(ENTER_SENDS_KEY, String(next));
+    } catch { /* The choice still applies for this session. */ }
+  }
   const [priceCeiling, setPriceCeiling] = useState<PriceCeilingSettings>(readPriceCeilingPreference);
 
   function updatePriceCeiling(next: PriceCeilingSettings) {
@@ -115,7 +141,7 @@ export default function App() {
 
   const { streaming, error, setError, send, retry, stop, thoughts } = useStreamChat();
   const balance = useBalance(balanceTick, !standalone || hasKey === true);
-  const { totalUsd, addSpend } = useSpend();
+  const { video: videoSpend, allTimeUsd, addSpend, addVideoSpend } = useSpend();
   const { presets, savePreset, deletePreset } = usePresets();
 
   const needsKey = standalone && hasKey === false;
@@ -269,7 +295,7 @@ export default function App() {
 
   const deep = intent.needsCodeOrReasoning;
 
-  function prepare(history: ChatMessage[], draftText: string, pendingImageCount: number, manualId?: string) {
+  function prepare(history: ChatMessage[], draftText: string, pendingImageCount: number, pendingFileChars: number, manualId?: string) {
     if (!activeChat) return;
     if (manualId && deep && !deepEffort(models.find(m => m.id === manualId))) {
       setError("This model does not offer extra thinking time. Turn Deep off or choose another model.");
@@ -281,7 +307,8 @@ export default function App() {
       "Keep simple answers brief. When useful, organize comparisons, steps, targets or multi-part answers with clear headings and Markdown tables.",
     ].filter(Boolean).join("\n\n");
     const route = chooseAutoModel(models, {
-      ...intent, web, manualId, messages: history, draftText, pendingImageCount,
+      ...intent, web, manualId, draftText, pendingImageCount, pendingFileChars,
+      messages: history.map(message => ({ ...message, content: expandedContent(message) })),
       systemPrompt,
       maxTokens: manualId ? activeChat.maxTokens : null,
       ceiling: priceCeiling.enabled ? priceCeiling.maxUsd : undefined,
@@ -293,7 +320,7 @@ export default function App() {
     return { auto: !manualId, candidates: route.candidates, web, deep, systemPrompt };
   }
 
-  function sendMessage(text: string, newImages: string[], opener?: HTMLElement) {
+  function sendMessage(text: string, newImages: string[], newFiles: AttachedFile[], opener?: HTMLElement) {
     if (!activeChat) return false;
     if (standalone && !hasKey) {
       pendingDraft.current = { chatId: activeChat.id, confirmed: false };
@@ -301,18 +328,20 @@ export default function App() {
       return false;
     }
 
-    const plan = prepare(activeChat.messages, text, newImages.length, autoSelected ? undefined : activeChat.model);
+    const plan = prepare(activeChat.messages, text, newImages.length, totalFileChars(newFiles), autoSelected ? undefined : activeChat.model);
     if (!plan) return false;
 
     pendingDraft.current = null;
     setDraft("");
     setImages([]);
+    setFiles([]);
     maybeAutoTitle(text);
     void send({
       ...plan,
       history: activeChat.messages,
       userText: text,
       images: newImages,
+      files: newFiles,
       temperature: activeChat.temperature ?? 0.7,
       maxTokens: activeChat.maxTokens ?? null,
       models,
@@ -323,7 +352,7 @@ export default function App() {
     return true;
   }
 
-  const sendSavedDraft = useEffectEvent(() => sendMessage(draft.trim() || "What do you see in this image?", images));
+  const sendSavedDraft = useEffectEvent(() => sendMessage(draft.trim() || defaultPrompt(images.length, files.length), images, files));
   useEffect(() => {
     const pending = pendingDraft.current;
     if (!pending) return;
@@ -340,13 +369,13 @@ export default function App() {
         chats={chats}
         activeId={activeId}
         drawer={sidebar}
-        onSelect={setActiveId}
-        onNew={() => createChat(defaultModel)}
+        onSelect={id=>{setVideo(false);setActiveId(id);}}
+        onNew={() => {setVideo(false);createChat(defaultModel);}}
         onRename={renameChat}
         onDelete={deleteChat}
       />
 
-      <main className="main">
+      <main className={video?"main showing-video":"main"}>
         <header className="topbar">
           <div className="topbar-row">
           <button
@@ -398,7 +427,16 @@ export default function App() {
           </div>
           </div>
 
-          <div id="chat-controls" className="controls-panel" data-collapsed={controlsCollapsed}
+          <nav className="workspace-nav" aria-label="Workspace">
+            <div className="segmented">
+              <button type="button" className="btn" aria-pressed={!video} onClick={() => setVideo(false)}>Chat</button>
+              <button type="button" className="btn" aria-pressed={video} onClick={() => { pendingDraft.current = null; setOpenedVideo(true); setVideo(true); }}>Video</button>
+            </div>
+            {video && <div className="topbar-stats workspace-stats">
+              <BalanceBadge usd={balance.usd} diem={balance.diem} needsKey={standalone && !hasKey} />
+              <CostBadge lastReplyUsd={null} chatUsd={0} allTimeUsd={allTimeUsd} hasReply={false} video={videoSpend} view="video" />
+            </div>}
+          </nav>          <div id="chat-controls" className="controls-panel" data-collapsed={controlsCollapsed}
             aria-hidden={controlsCollapsed} inert={controlsCollapsed}>
           <div className="controls-inner">
           <div className="topbar-center">
@@ -441,16 +479,21 @@ export default function App() {
               lastReplyUsd={activeChat?.lastReplyUsd ?? null}
               lastReplyCostUnknown={activeChat?.lastReplyCostUnknown}
               chatUsd={activeChat?.spentUsd || 0}
-              allTimeUsd={totalUsd}
+              allTimeUsd={allTimeUsd}
               hasReply={Boolean(activeChat?.messages.some((message) => message.role === "assistant"))}
+              video={videoSpend}
             />
           </div>
           </div>
           </div>
+
         </header>
+        {hasKey ? openedVideo && <Suspense fallback={<div role="status">Opening Video</div>}><VideoWorkspace key={generation} active={video} texts={models} cap={priceCeiling}
+          update={updatePriceCeiling} balance={() => setBalanceTick(n => n + 1)} spent={usd => void addVideoSpend(usd)} /></Suspense> :
+          video && <div className="banner">{standalone ? <button className="btn" onClick={onSettingsClick}>Connect Venice in Settings</button> : "Connect your local Venice account to create a video."}</div>}
 
         <Popup panel={settings} className="trust settings-popup" label="Settings" onDismiss={discardSettings}>
-          <Settings connected={!!hasKey} remembered={remembered} failed={credentialError}
+          <Settings enterSends={enterSends} onEnterSends={updateEnterSends} connected={!!hasKey} remembered={remembered} failed={credentialError}
             save={save} close={() => settings.current?.close()} cancel={discardSettings} openSafety={openSafety} />
         </Popup>
         <Safety panel={safety} />
@@ -466,6 +509,7 @@ export default function App() {
           </div>
         )}
 
+        <div className="chat-work" hidden={video}>
         <div className="conversation">
           {showSystem && activeChat && (
             <PresetBar
@@ -484,7 +528,7 @@ export default function App() {
           )}
           <ChatWindow key={activeChat?.id}
             thoughts={thoughts}
-            onFollowUp={hasKey && ready && !error && !draft && !images.length ? text => sendMessage(text, []) : undefined}
+            onFollowUp={hasKey && ready && !error && !draft && !images.length && !files.length ? text => sendMessage(text, [], []) : undefined}
             messages={activeChat?.messages || []}
             empty={needsKey ? <GetStarted openSettings={onSettingsClick} openSafety={openSafety} /> : undefined}
             streaming={streaming}
@@ -497,7 +541,8 @@ export default function App() {
               const history = shown.slice(0, end);
               if (!history.length || history[history.length - 1].role !== "user") return;
               const last = history[history.length - 1];
-              const plan = prepare(history.slice(0, -1), last.content, last.images?.length ?? 0, modelId);
+              const plan = prepare(history.slice(0, -1), last.content, last.images?.length ?? 0,
+                expandedContent(last).length - last.content.length, modelId);
               if (!plan) return;
               void retry({
                 ...plan,
@@ -525,6 +570,9 @@ export default function App() {
           supportsVision={autoSelected || Boolean(selectedModel?.supportsVision)}
           images={images}
           onImagesChange={setImages}
+          files={files}
+          onFilesChange={setFiles}
+          enterSends={enterSends}
           isAuto={autoSelected}
           models={models}
           modelId={activeChat?.model || defaultModel}
@@ -540,9 +588,10 @@ export default function App() {
           onTemperature={(value) => updateActive({ temperature: value })}
           onMaxTokens={(value) => updateActive({ maxTokens: value })}
           onStop={stop}
-          onSend={sendMessage}
+          onSend={(text, sentImages, sentFiles, opener) => sendMessage(text, sentImages, sentFiles, opener)}
         />
         <div className="welcome-space" aria-hidden="true" />
+        </div>
         <Credit openSettings={onSettingsClick} openSafety={openSafety} />
       </main>
     </div>

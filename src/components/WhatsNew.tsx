@@ -21,34 +21,9 @@ function markSeen() {
 }
 
 const items = [
-  {
-    title: "Auto got smarter",
-    text: "Auto looks at what you are asking and picks a fitting model for you, while respecting your privacy setting and spending limit.",
-  },
-  {
-    title: "Smarter web search",
-    text: "Vesta skips web search when you do not need it, like rewriting or fixing code, and keeps it ready for questions about facts, news and sources.",
-  },
-  {
-    title: "See where answers come from",
-    text: "When Vesta uses the web, you can see numbered sources in the answer and a list of links below it.",
-  },
-  {
-    title: "Cleaner thinking view",
-    text: "When a model shows its thinking, it appears in a tidy box that is easy to open or hide.",
-  },
-  {
-    title: "Easier to read tables",
-    text: "Tables in answers are cleaner and easier to scan.",
-  },
-  {
-    title: "One-tap follow-ups",
-    text: "After longer answers, Vesta suggests helpful next questions. Tap one to continue.",
-  },
-  {
-    title: "A smoother chat",
-    text: "New copy buttons and small design fixes make Vesta cleaner and easier to use.",
-  },
+  { title: "Create videos", text: "Turn a description or an image into a video. Auto compares compatible models. Choose Manual to set every detail yourself." },
+  { title: "Review before spending", text: "Edit your prompt and check the live video quote against your price ceiling. Finished videos are added to Estimated cost." },
+  { title: "Preview and download", text: "Keep chatting while Venice works. Download the MP4 before closing Vesta." },
 ];
 
 export function WhatsNew() {
@@ -73,8 +48,8 @@ export function WhatsNew() {
         <span>What's new</span>
         {!seen && <span className="whats-new-dot" aria-hidden="true" />}
       </button>
-      <Popup id="whats-new" panel={panel} className="trust whats-new-panel" label="What's new in Vesta v1.1.0">
-        <h2>What's new in Vesta v1.1.0</h2>
+      <Popup id="whats-new" panel={panel} className="trust whats-new-panel" label="What's new in Vesta v1.2.0">
+        <h2>What's new in Vesta v1.2.0</h2>
         <p className="whats-new-subtitle">Updated December 18, 2026</p>
         <ol className="whats-new-list">
           {items.map((item) => (

@@ -310,3 +310,10 @@ console.log(`unit.mjs: ${passed} tests passed`);
 
 import "./auto-v2.mjs";
 import "./stream.mjs";
+import "./video-router.mjs";
+import "./video-job.mjs";
+import "./video-proxy.mjs";
+import "./video-spend.mjs";
+import "./video-history.mjs";
+import "./attachments.mjs";
+import "./pdf-text.mjs";

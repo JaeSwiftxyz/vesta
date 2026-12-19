@@ -31,9 +31,10 @@ export function totalImageCount(messages, pendingImageCount) {
  * prompt, the saved conversation, the not-yet-sent draft text, and any
  * pending attachment images.
  */
-export function estimateRequestPromptTokens(systemPrompt, messages, draftText, pendingImageCount) {
+export function estimateRequestPromptTokens(systemPrompt, messages, draftText, pendingImageCount, pendingFileChars = 0) {
   const historyText = (Array.isArray(messages) ? messages : []).map((message) => message?.content || "").join("\n");
-  const textTokens = roughTextTokens([systemPrompt || "", historyText, draftText || ""].join("\n"));
+  const textTokens = roughTextTokens([systemPrompt || "", historyText, draftText || ""].join("\n")) +
+    Math.ceil(Math.max(0, Number(pendingFileChars) || 0) / 4);
   return textTokens + totalImageCount(messages, pendingImageCount) * TOKENS_PER_IMAGE;
 }
 
@@ -55,7 +56,8 @@ export function estimateRequestCostUsd(request, model) {
     request?.systemPrompt,
     request?.messages,
     request?.draftText,
-    request?.pendingImageCount
+    request?.pendingImageCount,
+    request?.pendingFileChars
   );
   const requestedMax = Number(request?.maxTokens);
   const completionTokens =

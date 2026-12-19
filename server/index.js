@@ -1,5 +1,6 @@
 import { chatRequest } from "../src/lib/chatRequest.js";
 import { isPlanError } from "../src/lib/planErrors.js";
+import { registerVideo } from "./videoRoutes.js";
 import cors from "cors";
 import dotenv from "dotenv";
 import express from "express";
@@ -44,6 +45,8 @@ function getApiKey() {
   const key = process.env.VENICE_API_KEY?.trim();
   return key || "";
 }
+
+registerVideo(app, getApiKey, [`http://127.0.0.1:${WEB_PORT}`, `http://localhost:${WEB_PORT}`]);
 
 function friendlyError(status, bodyText) {
   let code = "";
@@ -155,12 +158,13 @@ app.get("/api/spend", async (_req, res) => {
 });
 
 app.post("/api/spend", async (req, res) => {
-  const addUsd = Number(req.body?.addUsd);
-  if (!Number.isFinite(addUsd) || addUsd < 0) {
+  const video = req.body?.addVideoUsd !== undefined;
+  const addUsd = Number(video ? req.body.addVideoUsd : req.body?.addUsd);
+  if (!Number.isFinite(addUsd) || addUsd < 0 || (video && typeof req.body.addVideoUsd !== "number")) {
     return res.status(400).json({ message: "Missing a cost to add." });
   }
   try {
-    res.json(await records.addSpend(addUsd));
+    res.json(await (video ? records.addVideoSpend(addUsd) : records.addSpend(addUsd)));
   } catch {
     res.status(500).json({ message: "Could not save the all-time total." });
   }

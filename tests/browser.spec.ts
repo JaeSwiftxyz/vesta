@@ -161,12 +161,12 @@ test("browser controls, storage and safe links with dummy data", async ({ page, 
   expect(await stores()).toEqual([1,0]);
   await page.reload();
   await click("Settings");
-  await page.locator("dialog:modal input[type=checkbox]").check();
+  await page.locator("dialog:modal .remember input").check();
   await click("Save key");
   await expect.poll(stores).toEqual([0,1]);
   await page.reload();
   await click("Settings");
-  await page.locator("dialog:modal input[type=checkbox]").uncheck();
+  await page.locator("dialog:modal .remember input").uncheck();
   await click("Save key");
   await expect.poll(stores).toEqual([1,0]);
   await page.reload();

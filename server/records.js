@@ -1,5 +1,6 @@
 import path from "node:path";
 import { createJsonStore } from "./localStore.js";
+import { addVideoSpend, readVideoSpend } from "../src/lib/videoSpend.js";
 
 const MAX_PRESETS = 40;
 const MAX_NAME = 80;
@@ -12,11 +13,20 @@ export function createRecords(dataDir) {
   return {
     async readSpend() {
       const data = await spend.read();
-      return { totalUsd: cleanUsd(data?.totalUsd) };
+      return { totalUsd: cleanUsd(data?.totalUsd), video: readVideoSpend(data?.video) };
     },
     addSpend(amount) {
       const add = cleanUsd(amount);
-      return spend.update(async (data) => ({ totalUsd: cleanUsd(data?.totalUsd) + add }));
+      return spend.update(async (data) => ({
+        totalUsd: cleanUsd(data?.totalUsd) + add,
+        video: readVideoSpend(data?.video),
+      }));
+    },
+    addVideoSpend(amount) {
+      return spend.update(async (data) => ({
+        totalUsd: cleanUsd(data?.totalUsd),
+        video: addVideoSpend(data?.video, Number(amount)),
+      }));
     },
     async readPresets() {
       const data = await presets.read();
