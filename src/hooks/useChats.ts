@@ -37,7 +37,9 @@ export function useChats(defaultModel: string) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const local = standalone ? (await readRecord<ChatsStore>("chats") ?? null) : loadLocalStore();
+      const idbStore = standalone ? (await readRecord<ChatsStore>("chats") ?? null) : null;
+      const localStore = loadLocalStore();
+      const local = standalone ? pickFresher(idbStore, localStore) : localStore;
       const file = standalone ? null : await loadFileStore();
       const store = pickFresher(local, file);
       if (cancelled) return;
@@ -63,6 +65,7 @@ export function useChats(defaultModel: string) {
     if (!ready) return;
     const store: ChatsStore = { chats, activeId };
     if (standalone) {
+      saveLocalStore(store);
       void writeRecord("chats", store);
       return;
     }
@@ -76,6 +79,7 @@ export function useChats(defaultModel: string) {
   useEffect(() => {
     if (!ready || !standalone) return;
     const flush = () => {
+      saveLocalStore(latest.current);
       void writeRecord("chats", latest.current);
       flushPendingWrites();
     };

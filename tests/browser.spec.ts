@@ -157,7 +157,10 @@ test("browser controls, storage and safe links with dummy data", async ({ page, 
   await input.fill("dummy-test-only");
   await click("Save key");
   await expect(page.getByText("Settings", {exact:true}).last()).toBeVisible();
-  const stores = () => page.evaluate(() => [sessionStorage.length, localStorage.length]);
+  const stores = () => page.evaluate(() => [
+    sessionStorage.getItem("venice-chat-credential") ? 1 : 0,
+    localStorage.getItem("venice-chat-credential") ? 1 : 0,
+  ]);
   expect(await stores()).toEqual([1,0]);
   await page.reload();
   await click("Settings");

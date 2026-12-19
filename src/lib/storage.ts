@@ -15,7 +15,11 @@ export function loadLocalStore(): ChatsStore | null {
 }
 
 export function saveLocalStore(store: ChatsStore): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // Quota or private mode can block this write. IndexedDB remains the larger store.
+  }
 }
 
 export async function loadFileStore(): Promise<ChatsStore | null> {
