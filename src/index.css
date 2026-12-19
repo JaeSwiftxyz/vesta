@@ -309,6 +309,20 @@ button {
   height: 1.05rem;
 }
 
+.whats-new-trigger {
+  position: relative;
+}
+
+.whats-new-dot {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 .settings-highlight {
   border-color: rgb(62 207 190 / 45%);
   color: var(--accent);
@@ -1413,7 +1427,7 @@ input[type="range"]:focus-visible {
   .topbar-center .info-tip { flex: none; }
   .header-actions { grid-area: 1 / 2; justify-content: flex-end; gap: 0.4rem; }
   .header-action { width: 2.25rem; aspect-ratio: 1; padding: 0; }
-  .header-action span { display: none; }
+  .header-action span:not(.whats-new-dot) { display: none; }
 
   .topbar .btn.help-trigger {
     padding: 0;
@@ -1726,6 +1740,35 @@ html:has(.popup:modal) {
 .trust h2, .key-form h2 { margin: 0 0 1rem; font-size: 1.4rem; }
 .trust p, .key-form p, .trust li { color: #b6c7d8; margin: 0.6rem 0; }
 .trust .address { padding: 0.8rem; background: var(--bg-0); font: 0.9rem/1.5 var(--mono); }
+
+.whats-new-subtitle {
+  margin: -0.5rem 0 1rem;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}
+
+.whats-new-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin: 0 0 1.1rem;
+  padding-left: 1.25rem;
+}
+
+.whats-new-list h3 {
+  margin: 0 0 0.2rem;
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.whats-new-list p {
+  margin: 0;
+}
+
+.whats-new-footer {
+  font-size: 0.85rem;
+}
+
 .key-form { width: min(100%, 29rem); }
 .key-form input[type=password] {
   display: block;

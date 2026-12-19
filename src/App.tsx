@@ -15,6 +15,7 @@ import { PresetBar } from "./components/PresetBar";
 import { openPopup, Popup } from "./components/Popup";
 import { Sidebar } from "./components/Sidebar";
 import { Credit, Support } from "./components/Support";
+import { WhatsNew } from "./components/WhatsNew";
 import { useBalance, usePresets, useSpend } from "./hooks/useAccount";
 import { useChats } from "./hooks/useChats";
 import { useStreamChat } from "./hooks/useStreamChat";
@@ -391,6 +392,7 @@ export default function App() {
                 <span>Is this safe?</span>
               </button>
             </>}
+            <WhatsNew />
             <Help />
             <Support />
           </div>

@@ -12,6 +12,20 @@ Follow Josh: [X @TBG_JUST_G](https://x.com/TBG_JUST_G) | [LinkedIn](https://link
 
 Live app: [vesta.theblockchaingods.com](https://vesta.theblockchaingods.com)
 
+## What's new: Auto v2
+
+Updated December 18, 2026. Live now in the browser app.
+
+- Smarter Auto. Auto reads your message and picks a Venice model that fits the task, your privacy setting and your spending limit.
+- Smart web search. Web Auto skips web search for self-contained work like rewrites, translations and code fixes, and keeps search available for questions about facts, news, dates and sources.
+- Sources you can check. Web answers can show numbered citation badges in the text and a list of source links under the reply.
+- Cleaner thinking view. Watch a reasoning model's thinking in a tidy panel that stays out of the way.
+- Readable tables. Tables in replies are styled so they are easy to scan.
+- Follow-up chips. After longer answers, Vesta suggests next questions. Tap one to keep going.
+- Copy buttons and UI polish. Cleaner controls across the chat.
+
+Live now in the browser app at https://vesta.theblockchaingods.com and in the v1.1.0 Windows and Mac desktop release on GitHub Releases.
+
 ## Why I built it
 
 Venice's Free web plan limits how many prompts you can send each day. API credits are separate: you pay for each reply through the Venice API. A token is a small piece of text, and Venice bills by the token. I built Vesta, an independent Venice AI client, so you can use your Venice API credits in a simple chat window, in your browser or on your desktop.

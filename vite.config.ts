@@ -33,7 +33,7 @@ export default defineConfig(({ mode }) => {
         name: "Vesta",
         alternateName: ["Venice Chat"],
         description: "Free, private, open source chat app for Venice AI. Use your API credits, uncensored models and see each reply's cost. Browser, Windows or Mac.",
-        softwareVersion: "1.0.0",
+        softwareVersion: "1.1.0",
         url: site,
         downloadUrl: repo + "/releases/latest",
         screenshot: "https://raw.githubusercontent.com/TheBlockchainGods/vesta/main/docs/screenshots/chat.png",
