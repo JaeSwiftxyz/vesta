@@ -1,6 +1,6 @@
 import { standalone } from "../config/mode";
-import { readRecord, writeRecord } from "../lib/indexedDb";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { flushPendingWrites, readRecord, writeRecord } from "../lib/indexedDb";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { loadFileStore, loadLocalStore, saveFileStore, saveLocalStore } from "../lib/storage";
 import { conversationKey } from "../lib/tokens";
 import type { ChatMessage, ChatSession, ChatsStore, ReplyUsage, TokenUsage } from "../types";
@@ -28,6 +28,8 @@ export function useChats(defaultModel: string) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const saveTimer = useRef<number | null>(null);
+  const latest = useRef<ChatsStore>({ chats: [], activeId: null });
+  latest.current = { chats, activeId };
 
   const defaultModelRef = useRef(defaultModel);
   defaultModelRef.current = defaultModel;
@@ -57,7 +59,7 @@ export function useChats(defaultModel: string) {
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ready) return;
     const store: ChatsStore = { chats, activeId };
     if (standalone) {
@@ -70,6 +72,23 @@ export function useChats(defaultModel: string) {
       void saveFileStore(store);
     }, 400);
   }, [chats, activeId, ready]);
+
+  useEffect(() => {
+    if (!ready || !standalone) return;
+    const flush = () => {
+      void writeRecord("chats", latest.current);
+      flushPendingWrites();
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [ready]);
 
   const activeChat = useMemo(
     () => chats.find((c) => c.id === activeId) || null,
