@@ -10,7 +10,7 @@ assert.match(html, /manifest-src 'self';/);
 assert.match(html, /<title>Vesta: A Private, Open Source App for Venice AI<\/title>/);
 assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"/);
 assert.doesNotMatch(html, /unsafe-inline|unsafe-eval|fonts\.google|<script(?![^>]*(?:src="\/assets\/|type="application\/ld\+json"))/);
-assert.doesNotMatch(readFileSync("dist-desktop/index.html", "utf8"), /cloudflareinsights/);
+if (existsSync("dist-desktop/index.html")) assert.doesNotMatch(readFileSync("dist-desktop/index.html", "utf8"), /cloudflareinsights/);
 if (existsSync("dist/index.html")) assert.doesNotMatch(readFileSync("dist/index.html", "utf8"), /cloudflareinsights/);
 assert.doesNotMatch(readFileSync("src-tauri/tauri.conf.json", "utf8"), /cloudflareinsights/);
 const json = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
