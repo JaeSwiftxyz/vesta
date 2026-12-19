@@ -3,12 +3,16 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 
 const html = readFileSync("dist-browser/index.html", "utf8");
 assert.match(html, /content="default-src 'self';/);
-assert.match(html, /connect-src https:\/\/api\.venice\.ai;/);
+assert.match(html, /script-src 'self' https:\/\/static\.cloudflareinsights\.com/);
+assert.match(html, /connect-src https:\/\/api\.venice\.ai https:\/\/cloudflareinsights\.com;/);
 assert.match(html, /media-src blob:;/);
 assert.match(html, /manifest-src 'self';/);
 assert.match(html, /<title>Vesta: A Private, Open Source App for Venice AI<\/title>/);
 assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest"/);
 assert.doesNotMatch(html, /unsafe-inline|unsafe-eval|fonts\.google|<script(?![^>]*(?:src="\/assets\/|type="application\/ld\+json"))/);
+assert.doesNotMatch(readFileSync("dist-desktop/index.html", "utf8"), /cloudflareinsights/);
+if (existsSync("dist/index.html")) assert.doesNotMatch(readFileSync("dist/index.html", "utf8"), /cloudflareinsights/);
+assert.doesNotMatch(readFileSync("src-tauri/tauri.conf.json", "utf8"), /cloudflareinsights/);
 const json = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
 assert.equal(json["@graph"][0].name, "Vesta");
 assert.equal(json["@graph"][1].mainEntity.length, 14);

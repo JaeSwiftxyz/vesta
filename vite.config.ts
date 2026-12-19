@@ -66,9 +66,12 @@ export default defineConfig(({ mode, command }) => {
     ],
   };
   const csp = [
-    "default-src 'self'", "base-uri 'none'", "object-src 'none'", "script-src 'self'",
+    "default-src 'self'", "base-uri 'none'", "object-src 'none'",
+    browser ? "script-src 'self' https://static.cloudflareinsights.com" : "script-src 'self'",
     "script-src-attr 'none'", "style-src 'self'", "style-src-attr 'none'", "font-src 'self'",
-    "img-src 'self' data: blob:", "connect-src https://api.venice.ai", "media-src blob:",
+    "img-src 'self' data: blob:",
+    browser ? "connect-src https://api.venice.ai https://cloudflareinsights.com" : "connect-src https://api.venice.ai",
+    "media-src blob:",
     "frame-src 'none'", "worker-src 'self'", "manifest-src 'self'", "form-action 'none'"
   ].join("; ");
   let revision = "";

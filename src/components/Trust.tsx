@@ -57,20 +57,24 @@ export function Safety({ panel }: { panel: RefObject<HTMLDialogElement | null> }
         <p>Your key stays on your device and goes directly to Venice with requests. The people who make Vesta never see your key. Venice charges your account and receives the messages, instructions and images you send.</p>
         <p>In a browser, closing the tab clears the key unless you choose Remember on this device. Remember saves it, not encrypted, in this browser. Use it only on a computer you trust. Restoring a closed tab can bring the key back. Forget key removes it from this tab and from the remembered copy.</p>
         <p>On desktop the key stays in memory until you quit. If you choose Remember on this device, it is saved in Windows Credential Manager or Mac Keychain.</p>
-        <p>This page can only contact Venice. The desktop app makes that connection for you.</p>
+        {browser
+          ? <p>This page sends your requests only to Venice. The only other connection is Cloudflare's cookieless visit counter on this website.</p>
+          : <p>This page can only contact Venice. The desktop app makes that connection for you.</p>}
       </> : <>
         <p>Your key lives in the .env file on your computer. The local helper sends it to Venice with your requests. Venice charges your account and receives the messages, instructions and images you send.</p>
         <p>Your browser talks to the helper on your computer. The helper makes the API requests to Venice.</p>
       </>}
-      <p>All versions bundle their fonts. No trackers, ads or analytics.</p>
+      <p>All versions bundle their fonts. No ads, cookies, or personal tracking.</p>
       <p>Chats and presets stay on this device. Clearing site or app data can erase them. Save important chats first.</p>
       <p>Downloads include checksums, which are fingerprints that prove your file was not changed. The Windows installer is not code signed and the Mac app is not notarized, so your computer may show a warning. Only download from the official links below. The README has the steps.</p>
       <h3>Check it yourself</h3>
       <ol>
         <li>Click the version in the footer to see the exact code for an official build. Local previews have no published version.</li>
-        {standalone
-          ? <li>In the browser, press F12, open Network and send a message. Requests go only to api.venice.ai. Keep request details private. They include your key.</li>
-          : <li>In your browser, press F12, open Network and send a message to see the request to your local helper.</li>}
+        {browser
+          ? <li>In the browser, press F12, open Network and send a message. Chat requests go only to api.venice.ai. The only other request is Cloudflare's cookieless visit count. Keep request details private. They include your key.</li>
+          : standalone
+            ? <li>In the browser, press F12, open Network and send a message. Requests go only to api.venice.ai. Keep request details private. They include your key.</li>
+            : <li>In your browser, press F12, open Network and send a message to see the request to your local helper.</li>}
         <li>Open <Link href={repo + "/actions"}>GitHub Actions</Link> to see how GitHub built and published it.</li>
       </ol>
       <p>Only <Link href={site}>vesta.theblockchaingods.com</Link> and <Link href={repo + "/releases"}>GitHub Releases</Link> are official. Copies elsewhere are not ours.</p>

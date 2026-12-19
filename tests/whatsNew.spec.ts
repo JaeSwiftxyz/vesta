@@ -19,7 +19,7 @@ for (const width of [390, 1440]) {
     const dialog = page.getByRole("dialog", { name: "What's new in Vesta v1.2.0" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("heading", { name: "What's new in Vesta v1.2.0" })).toBeVisible();
-    await expect(dialog.getByText("Updated December 18, 2026")).toBeVisible();
+    await expect(dialog.getByText("Updated December 19, 2026")).toBeVisible();
     await expect(dot).toBeHidden();
 
     await dialog.getByRole("button", { name: "Close" }).click();

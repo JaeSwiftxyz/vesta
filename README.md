@@ -20,19 +20,29 @@ Open **Video** to describe a scene or attach a JPEG, PNG or WebP file up to 8 MB
 
 You can keep chatting or stop and resume checking the same job. Stopping checks does not cancel a purchase. Keep the session open and download your MP4 before leaving or changing keys. Vesta limits previews to 256 MiB. Desktop saves to Downloads. Vesta asks Venice to clean up after validating the downloaded video. Video files and one-time links stay out of chat history.
 
-## What's new: Auto v2
+Recent videos keeps up to 12 finished clips, and up to 150 MB, in IndexedDB on this device. The oldest clip is removed first when the list is full. Download any clip you want to keep. Clearing site or app data can erase Recent videos.
 
-Updated December 18, 2026. Live now in the browser app.
+## File uploads and Enter key
 
-- Smarter Auto. Auto reads your message and picks a Venice model that fits the task, your privacy setting and your spending limit.
-- Smart web search. Web Auto skips web search for self-contained work like rewrites, translations and code fixes, and keeps search available for questions about facts, news, dates and sources.
-- Sources you can check. Web answers can show numbered citation badges in the text and a list of source links under the reply.
-- Cleaner thinking view. Watch a reasoning model's thinking in a tidy panel that stays out of the way.
-- Readable tables. Tables in replies are styled so they are easy to scan.
-- Follow-up chips. After longer answers, Vesta suggests next questions. Tap one to keep going.
-- Copy buttons and UI polish. Cleaner controls across the chat.
+In chat, attach up to four documents and four images, or drop them on the composer. Vesta reads PDF, text, code, CSV, JSON and Markdown files on your device. Extracted text goes to Venice with your messages in this chat until you reload. After that, attach the files again. Images still need a vision model.
 
-Live now in the browser app at https://vesta.theblockchaingods.com and in the v1.1.0 Windows and Mac desktop release on GitHub Releases.
+Enter adds a new line. On desktop, Ctrl+Enter or Cmd+Enter sends. You can turn on Press Enter to send in Settings. On phones and tablets, Enter always adds a new line.
+
+If Venice is receiving too many requests, Vesta shows that message and asks you to wait a few seconds and try again. Error 429 in the FAQ below covers the same case.
+
+## What's new in v1.2.0
+
+Updated December 19, 2026.
+
+- Video studio. Describe a scene or attach an image, compare live quotes, and generate a clip.
+- Estimated cost. Finished videos are added at the quote Vesta confirmed, and show as Last video, Videos and All time.
+- Recent videos. Finished clips stay in IndexedDB on this device so you can preview or download them later.
+- File uploads. Attach documents with your message. Vesta reads the files on your device and sends the extracted text to Venice.
+- Enter key. Enter adds a new line. Desktop can send with Ctrl+Enter or Cmd+Enter, or you can turn on Enter to send in Settings.
+- Rate limits. If Venice is receiving too many requests, wait a few seconds and try again.
+- Auto v2 remains available, including smarter Auto, smart web search, citation badges, the thinking panel, styled tables and follow-up chips.
+
+Live now in the browser app at https://vesta.theblockchaingods.com and in the v1.2.0 Windows and Mac desktop release on GitHub Releases.
 
 ## Why I built it
 
@@ -40,7 +50,7 @@ Venice's Free web plan limits how many prompts you can send each day. API credit
 
 Vesta saves your chats on your own device and shows an estimated cost for each reply. If you want uncensored AI chat, the model picker lists Venice's uncensored models first. It is a private AI chat in a practical sense: saved chats stay on your device and your key goes only to Venice. Venice still receives the messages you send. Open source means anyone can read the code.
 
-- Compare model prices and use **Ask another model** to compare replies. Attach or paste up to 4 images with a vision model.
+- Compare model prices and use **Ask another model** to compare replies. Attach or paste up to 4 images with a vision model, and up to 4 documents such as PDF, text, code, CSV, JSON or Markdown.
 - Read replies as they come in, stop a reply, or copy Markdown (a plain text file with simple formatting) and code.
 - See estimated costs for the last reply, this chat and all time. Check your USD and DIEM (Venice's daily credit from staking) balances when Venice provides them.
 - Save **Instructions** as a preset. Set temperature and the reply limit in **Advanced**.
@@ -165,7 +175,7 @@ Run from code:
 
 - Your key, messages, instructions, images and chosen model go to Venice (`api.venice.ai`). Venice needs them to write each reply and bill you.
 - Browser and desktop: they go straight from your device. Run from code: they go through the helper on `127.0.0.1`, which only your own computer can reach.
-- Nothing is sent to me or to any other server. There are no trackers, ads or analytics. Fonts are bundled.
+- Nothing is sent to me or to any other server. There are no ads, cookies, or personal tracking. The browser site uses Cloudflare Web Analytics, a cookieless page counter, to count visits. Fonts are bundled.
 - GitHub hosts the browser version, so GitHub can see that a page was loaded, as with any website.
 - Chats, presets and cost totals stay on your device. They do not sync.
 - Links you open take you to other sites with their own rules. Vesta shows a warning first.
@@ -186,7 +196,7 @@ Only [vesta.theblockchaingods.com](https://vesta.theblockchaingods.com) and [Git
 
 1. Click the version in the app footer to see the exact code.
 2. Review [GitHub Actions](https://github.com/TheBlockchainGods/vesta/actions).
-3. In the browser version, press F12, open Network and send a message. Requests go only to `api.venice.ai`. Keep request details private because they include your key.
+3. In the browser version, press F12, open Network and send a message. Chat requests go only to `api.venice.ai`. The only other request is Cloudflare's cookieless visit count. Keep request details private because they include your key.
 
 [Report vulnerabilities privately](SECURITY.md).
 

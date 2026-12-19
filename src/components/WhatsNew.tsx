@@ -23,7 +23,9 @@ function markSeen() {
 const items = [
   { title: "Create videos", text: "Turn a description or an image into a video. Auto compares compatible models. Choose Manual to set every detail yourself." },
   { title: "Review before spending", text: "Edit your prompt and check the live video quote against your price ceiling. Finished videos are added to Estimated cost." },
-  { title: "Preview and download", text: "Keep chatting while Venice works. Download the MP4 before closing Vesta." },
+  { title: "Recent videos", text: "Finished clips stay on this device in Recent videos, up to 12 clips and 150 MB. Download any clip you want to keep." },
+  { title: "File uploads", text: "Attach up to four documents and four images. Vesta reads PDF, text, code, CSV, JSON and Markdown files on your device." },
+  { title: "Enter key", text: "Enter adds a new line. On desktop, Ctrl+Enter or Cmd+Enter sends. You can turn on Enter to send in Settings." },
 ];
 
 export function WhatsNew() {
@@ -50,7 +52,7 @@ export function WhatsNew() {
       </button>
       <Popup id="whats-new" panel={panel} className="trust whats-new-panel" label="What's new in Vesta v1.2.0">
         <h2>What's new in Vesta v1.2.0</h2>
-        <p className="whats-new-subtitle">Updated December 18, 2026</p>
+        <p className="whats-new-subtitle">Updated December 19, 2026</p>
         <ol className="whats-new-list">
           {items.map((item) => (
             <li key={item.title}>

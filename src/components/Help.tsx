@@ -34,8 +34,9 @@ export function Help() {
         </div>
         <div className="help-section">
           <h3>Chat controls</h3>
-          <p>Enter adds a line. On desktop, Ctrl+Enter or Cmd+Enter sends your message. You can turn on Enter to send in Settings.</p>
+          <p>Enter adds a line. On desktop, Ctrl+Enter or Cmd+Enter sends your message. You can turn on Enter to send in Settings. On phones and tablets, Enter always adds a new line.</p>
           <p>Attach up to four documents and four images. Vesta reads PDF, text, code, CSV, JSON and Markdown files on your device. Extracted text goes to Venice with your messages in this chat until you reload. After that, attach the files again.</p>
+          <p>If Venice is receiving too many requests, wait a few seconds and try again.</p>
           <p><strong>Instructions</strong> are standing rules the model follows for this chat. Pick or save a preset. The button shows which one is on.</p>
           <p><strong>Ask another model</strong> sends your last question to a different model so you can compare answers.</p>
           <p>Use <strong>Save chat</strong> to download this chat as a Markdown file, which is plain text with simple formatting.</p>
