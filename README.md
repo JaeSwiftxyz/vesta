@@ -12,6 +12,18 @@ Follow Josh: [X @TBG_JUST_G](https://x.com/TBG_JUST_G) | [LinkedIn](https://link
 
 Live app: [vesta.theblockchaingods.com](https://vesta.theblockchaingods.com)
 
+## What's new in v1.4.0
+
+Updated December 20, 2026.
+
+- In Video, make a starting frame from your prompt before you buy a video. Retry or discard it, then animate your video from the exact frame you keep.
+- The frame price shows on the button before you generate. The video quote lists what you already spent on frames and the combined total for the clip.
+- Enhance expands short ideas and polishes detailed scripts without removing details. If enhancement shortens or changes your prompt, Vesta keeps your original.
+- When your price ceiling leaves out a model, Vesta says which one and what it picked instead, and can offer a shorter clip that fits.
+- Video models that need an image no longer show up for text-only videos, so Auto and Manual only offer models that can make your clip.
+
+Live now in the browser app at https://vesta.theblockchaingods.com and in the v1.4.0 Windows and Mac desktop release on GitHub Releases.
+
 ## What's new in v1.3.0
 
 Updated December 19, 2026.
@@ -21,8 +33,6 @@ Updated December 19, 2026.
 - CSV and other documents are read on your device in a local worker. Each turn sends only the file text that fits the question, including matching rows from large tables.
 - While you type, Vesta shows an estimated USD input cost for the prompt that will actually be sent. The price ceiling uses that same estimate.
 - Each new assistant reply shows its estimated USD cost on the bubble. Older saved replies without a recorded cost stay unmarked.
-
-Live now in the browser app at https://vesta.theblockchaingods.com and in the v1.3.0 Windows and Mac desktop release on GitHub Releases.
 
 ## Video generation in v1.2.0
 
