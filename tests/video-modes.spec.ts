@@ -4,14 +4,21 @@ const bytes=readFileSync("tests/sample-video.mp4");
 const link="https://api.venice.ai/signed-test";
 const catalog=[{id:"studio-t2v",model_spec:{name:"Studio",capabilities:{supportsAudioConfig:true},constraints:{durations:["5s","10s"],resolutions:["1080p"],aspect_ratios:["9:16","16:9"]}}},
  {id:"animate-i2v",model_spec:{name:"Animate",constraints:{durations:["5s"],resolutions:["720p"]}}}];
+const images=[
+ {id:"unknown",model_spec:{name:"Unknown"}},
+ {id:"z-image-turbo",model_spec:{name:"Turbo",pricing:{generation:{usd:0.01}}}},
+ {id:"detail",model_spec:{name:"Detail",constraints:{defaultResolution:"1K"},pricing:{resolutions:{"1K":{usd:0.025}}}}}
+];
+const frame="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
 const text={id:"writer",model_spec:{privacy:"private",traits:["fastest"],pricing:{input:1,output:2}}};
 const button=(page:Page,name:string)=>page.getByRole("button",{name,exact:true});
 const setup=async(page:Page,mode="browser",scenario="")=>{
  const calls:any[]=[];
+ let totalUsd=0;
  const writers=[text,{id:"venice-uncensored-1-2",model_spec:{name:"Polisher",privacy:"private",pricing:{input:1,output:2}}}];
  const videos=scenario==="ceiling" ? [...catalog,{id:"premium-t2v",model_spec:{...catalog[0].model_spec,name:"Premium",traits:["highest_quality"]}}] : catalog;
  const response={choices:[{finish_reason:scenario==="length"?"length":"stop",message:{content:'Enhanced prompt: "A slow pan across a city"'}}]};
- await page.addInitScript(({catalog,bytes,writers,response})=>{
+ await page.addInitScript(({catalog,bytes,writers,response,images,frame})=>{
    sessionStorage.setItem("venice-chat-credential","offline");
    Object.assign(window,{calls:[],__TAURI_INTERNALS__:{invoke:async(name:string,args:any)=>{
      if(name==="status")return [true,false];
@@ -23,7 +30,10 @@ const setup=async(page:Page,mode="browser",scenario="")=>{
        return "recent.mp4";
      }
      if(name!=="video_request")return {};
+     if(args.action==="image_models")return {data:images};
+     if(args.action==="queue")(window as any).queued=args.payload;
      (window as any).calls.push(args.action);
+     if(args.action==="image")return {images:[frame]};
      switch(args.action){
        case "models":return {data:catalog};
        case "enhance":(window as any).enhanceBody=args.payload;return response;
@@ -33,9 +43,18 @@ const setup=async(page:Page,mode="browser",scenario="")=>{
        case "complete":return {success:true};
      }
    }}});
- },{catalog:videos,bytes:Array.from(bytes),writers,response});
+ },{catalog:videos,bytes:Array.from(bytes),writers,response,images,frame});
  await page.route("**/api/**",async route=>{
    const req=route.request(),u=new URL(req.url()),action=u.pathname.split("/").pop()!;
+   if(action==="spend"){
+     totalUsd+=req.postDataJSON()?.addUsd ?? 0;
+     return route.fulfill({json:{totalUsd}});
+   }
+   if(action==="image_models" || u.search==="?type=image")return route.fulfill({json:{data:images}});
+   if(action==="generate" && u.pathname.endsWith("/image/generate") || action==="image"){
+     calls.push({action:"image",body:req.postDataJSON()});
+     return route.fulfill({json:{images:[frame]}});
+   }
    if(action==="models" && !u.search && !u.pathname.includes("/video/"))return route.fulfill({json:mode==="local"
      ? {models:writers.map(({id,model_spec})=>({id,name:id==="writer"?"Writer":"Polisher",privacy:"private",traits:model_spec.traits,pricing:{inputPerMillionUsd:1,outputPerMillionUsd:2}}))}
      : {data:writers}});
@@ -74,6 +93,59 @@ const setup=async(page:Page,mode="browser",scenario="")=>{
  await page.getByLabel("Enhance prompt",{exact:true}).uncheck();
  return calls;
 };
+for(const mode of ["browser","local","desktop"])test(mode+" confirms each frame before buying and quotes the full clip",async({page})=>{
+ const calls=await setup(page,mode);
+ const actions=async()=>mode==="desktop" ? page.evaluate(()=>(window as any).calls) : calls.map(c=>c.action);
+ const prompt='  Vertical city\nA sign says "OPEN"  ';
+ await page.getByLabel("Describe your video").fill(prompt);
+ await page.getByLabel("Enhance prompt",{exact:true}).check();
+ await button(page,"Make starting frame ($0.01)").click();
+ await expect(page.getByText("One starting frame with Turbo at 9:16 costs $0.01 USD.")).toBeVisible();
+ const buy=button(page,"Generate starting frame for $0.01");
+ await expect(buy).toBeEnabled();
+ expect(await actions()).toEqual(["models"]);
+ await buy.click();
+ await expect(page.getByAltText("Starting frame preview")).toBeVisible();
+ const retry=button(page,"Retry frame ($0.01)");
+ await expect(retry).toBeEnabled();
+ expect(await actions()).toEqual(["models","image"]);
+ await retry.click();
+ await expect(page.getByText("Spent on frames so far: $0.02")).toBeVisible();
+ await expect(line(page,"All time")).toHaveText("$0.0200");
+ await button(page,"Use as starting frame").click();
+ await expect(button(page,"Animate")).toHaveAttribute("aria-pressed","true");
+ await expect(page.getByAltText("Video input")).toHaveAttribute("src","data:image/png;base64,"+frame);
+ await expect(page.getByLabel("Describe your video")).toHaveValue(prompt);
+ await expect(page.getByText("Starting frame(s) already spent: $0.02")).toBeVisible();
+ await expect(page.getByText("This video generation quote: $0.45")).toBeVisible();
+ await expect(page.getByText("Combined total for this clip: $0.47")).toBeVisible();
+ expect(await actions()).toEqual(["models","image","image","quote"]);
+ await button(page,"Generate video for $0.45").click();
+ await expect(page.locator("video")).toBeVisible();
+ const queued=mode==="desktop" ? await page.evaluate(()=>(window as any).queued) : calls.find(c=>c.action==="queue").body;
+ expect(queued).toMatchObject({model:"animate-i2v",prompt,image_url:"data:image/png;base64,"+frame,aspect_ratio:"9:16"});
+ if(mode!=="desktop")expect(calls[1].body).toMatchObject({model:"z-image-turbo",prompt,aspect_ratio:"9:16",return_binary:false});
+ await expect(line(page,"All time")).toHaveText("$0.4700");
+});
+test("Manual frame prices, missing prices, discard and remaining ceiling",async({page})=>{
+ const calls=await setup(page);
+ await button(page,"Manual").click();
+ await page.locator(".video-work").getByLabel("Price ceiling",{exact:true}).check();
+ await page.getByLabel("Maximum USD",{exact:true}).fill("0.03");
+ await button(page,"Make starting frame ($0.01)").click();
+ const model=page.getByLabel("Image model",{exact:true});
+ await model.selectOption({label:"Unknown (Estimated price unavailable)"});
+ await expect(page.getByText(/Choose a model with a verified price/)).toBeVisible();
+ await expect(page.getByRole("button",{name:/Generate starting frame/})).toBeDisabled();
+ await model.selectOption({label:"Detail ($0.025)"});
+ await button(page,"Generate starting frame for $0.025").click();
+ await expect(button(page,"Retry frame ($0.025)")).toBeDisabled();
+ await expect(page.getByText(/exceeds your remaining price ceiling/)).toBeVisible();
+ await button(page,"Discard frame").click();
+ await expect(page.getByLabel("Describe your video")).toHaveValue("City at sunset");
+ await expect(page.getByAltText("Video input")).toHaveCount(0);
+ expect(calls.map(c=>c.action)).toEqual(["models","image"]);
+});
 async function generate(page:Page){
  await button(page,"Prepare video").click();
  await button(page,"Generate video for $0.45").click();

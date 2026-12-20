@@ -507,7 +507,7 @@ export default function App() {
 
         </header>
         {hasKey ? openedVideo && <Suspense fallback={<div role="status">Opening Video</div>}><VideoWorkspace key={generation} active={video} texts={models} cap={priceCeiling}
-          update={updatePriceCeiling} balance={() => setBalanceTick(n => n + 1)} spent={usd => void addVideoSpend(usd)} /></Suspense> :
+          update={updatePriceCeiling} balance={() => setBalanceTick(n => n + 1)} spent={usd => void addVideoSpend(usd)} frameSpent={addSpend} /></Suspense> :
           video && <div className="banner">{standalone ? <button className="btn" onClick={onSettingsClick}>Connect Venice in Settings</button> : "Connect your local Venice account to create a video."}</div>}
 
         <Popup panel={settings} className="trust settings-popup" label="Settings" onDismiss={discardSettings}>

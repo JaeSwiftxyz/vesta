@@ -4,7 +4,7 @@ import { browserToken, requestSignal } from "./credentials";
 import { maxBytes, readVideo, safeLink, validateMp4, VideoError } from "../lib/videoJob";
 
 const base = "https://api.venice.ai/api/v1/";
-type Action = "models" | "quote" | "queue" | "retrieve" | "complete" | "download" | "revoke" | "enhance";
+type Action = "image_models" | "image" | "models" | "quote" | "queue" | "retrieve" | "complete" | "download" | "revoke" | "enhance";
 export type Job = { model:string; queue_id:string; download_url?:string };
 export type Media = {url:string; handle?:string};
 export function release(media?: Media) {
@@ -19,7 +19,7 @@ export async function videoRequest(action:Action, payload:object, stop:AbortSign
   const url = link && safeLink((payload as Job).download_url);
   if (link && !url) throw new Error("Unavailable link");
   const binary = action==="download" || action==="retrieve";
-  const signal = AbortSignal.any([stop,requestSignal(),AbortSignal.timeout(binary ? 300000 : 30000)]);
+  const signal = AbortSignal.any([stop,requestSignal(),AbortSignal.timeout(binary || action==="image" ? 300000 : 30000)]);
   if (desktop) {
     const id = crypto.randomUUID();
     const cancel = () => void invoke("video_cancel",{id}).catch(()=>{});
@@ -48,8 +48,9 @@ export async function videoRequest(action:Action, payload:object, stop:AbortSign
     } finally { signal.removeEventListener("abort",cancel); }
   }
   const direct = browser;
-  const path = action==="models" ? "models?type=video" : action==="enhance" ? "chat/completions" : "video/"+action;
-  const method = link && !browser ? "POST" : action==="revoke" ? "DELETE" : action==="models" || link ? "GET" : "POST";
+  const path = action==="image_models" ? "models?type=image" : action==="image" ? "image/generate" :
+    action==="models" ? "models?type=video" : action==="enhance" ? "chat/completions" : "video/"+action;
+  const method = link && !browser ? "POST" : action==="revoke" ? "DELETE" : action==="models" || action==="image_models" || link ? "GET" : "POST";
   const token = browser && !link ? browserToken() : null;
   if (browser && !link && !token) throw new VideoError(401);
   const res = await fetch((browser && url) || (direct ? base+path : "/api/video/"+action),{

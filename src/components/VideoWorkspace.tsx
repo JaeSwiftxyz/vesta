@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { desktop } from "../config/mode";
 import type { VideoRecord } from "../lib/videoHistoryDb";
 import { useVideo, usd } from "../hooks/useVideo";
-import { durationOptions, modelResolution, resolutionKey, resolutionLabel, visibleResolutions, type Input } from "../lib/videoRouter";
+import { combinedUsd, type ImageModel, durationOptions, modelResolution, resolutionKey, resolutionLabel, visibleResolutions, type Input } from "../lib/videoRouter";
 import { enabledLimit } from "../lib/priceCeiling";
 import { InfoTip } from "./InfoTip";
 import type { PriceCeilingSettings, VeniceModel } from "../types";
@@ -49,11 +49,16 @@ function size(bytes: number) {
   return bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB";
 }
 
-export default function VideoWorkspace({ active, texts, cap, update, balance, spent }: {
+function frameLabel(model?: ImageModel) {
+  return model?.price === undefined ? "Estimated price unavailable" : usd(model.price);
+}
+
+export default function VideoWorkspace({ active, texts, cap, update, balance, spent, frameSpent }: {
   active: boolean; texts: VeniceModel[]; cap: PriceCeilingSettings;
-  update: (c: PriceCeilingSettings) => void; balance: () => void; spent: (usd: number) => void;
+  update: (c: PriceCeilingSettings) => void; balance: () => void; spent: (usd: number) => void; frameSpent: (usd: number) => void;
 }) {
-  const v = useVideo(active, texts, cap, balance, spent);
+  const v = useVideo(active, texts, cap, balance, spent, frameSpent);
+  const frameCost = frameLabel(v.imageModel);
   const { settings: s, edit, offer: o, stage, job, output, enhanced, excluded, shorter } = v;
   const uid = useId();
   const [confirmClear, setConfirmClear] = useState(false);
@@ -151,7 +156,7 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
           <div className="segmented" role="group" aria-label="Video mode">
             {["Auto", "Manual"].map(mode => <button key={mode} type="button" className="btn" disabled={!!stage}
               aria-pressed={manual === (mode === "Manual")} onClick={() => {
-                setManual(mode === "Manual"); edit({ manual: "", negative: "" }); v.setEnhance(mode === "Auto" && !v.detailed);
+                setManual(mode === "Manual"); v.setImageId(""); edit({ manual: "", negative: "" }); v.setEnhance(mode === "Auto" && !v.detailed && !v.attached);
               }}>{mode}</button>)}
           </div>
           <InfoTip label="Auto and Manual" text={videoTips.mode} />
@@ -201,6 +206,7 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
           {s.image ? <div className="drop-preview">
             <img src={s.image} alt="Video input" />
             <div className="drop-info">
+              {v.attached && s.input === "Animate" && <p>Starting frame attached. Your video will animate from this exact opening image.</p>}
               <strong>{file?.name ?? "Image added"}</strong>
               <small>{file ? size(file.size) + ". " : ""}Sent to Venice only when you generate.</small>
               <div className="segmented small" role="group" aria-label="Use image as">
@@ -262,12 +268,35 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
 
         {v.warning && <p role="alert">{v.warning}</p>}
         <div className="video-actions">
-          <button type="button" className="btn btn-primary" disabled={!!v.warning || !s.prompt.trim() || !v.models.length ||
+          <button type="button" className="btn btn-primary" disabled={v.frameOpen || !!v.warning || !s.prompt.trim() || !v.models.length ||
             (manual && !matches.some(m => m.id === s.manual))} onClick={() => void v.prepare()}>Prepare video</button>
-          {manual && <button type="button" className="btn" disabled={!s.prompt.trim() || !matches.length || !!v.warning}
+          {!s.image && !v.frameOpen && <button type="button" className="btn" disabled={!s.prompt.trim()}
+            onClick={() => { edit({}); v.setFrameOpen(true); }}>Make starting frame ({frameCost})</button>}
+          {manual && <button type="button" className="btn" disabled={v.frameOpen || !s.prompt.trim() || !matches.length || !!v.warning}
             onClick={() => void v.prepare(matches)}>Compare model prices</button>}
           <button type="button" className="btn btn-ghost refresh" onClick={() => void v.discover()}>Refresh models</button>
         </div>
+
+        {v.frameOpen && <section className="video-panel frame-panel" aria-label="Starting frame">
+          {manual && v.images.length > 0 && <Field id={uid + "image-model"} label="Image model">
+            <select id={uid + "image-model"} value={v.imageModel.id} onChange={e => v.setImageId(e.target.value)}>
+              {v.images.map(m => <option key={m.id} value={m.id}>{m.name} ({frameLabel(m)})</option>)}
+            </select>
+          </Field>}
+          {v.preview && <img src={v.preview.url} alt="Starting frame preview" />}
+          {v.imageModel && <p>{v.preview ? "Next frame" : "One starting frame"} with {v.imageModel.name} at {v.shape}
+            {v.imageModel.price !== undefined && <> costs <strong>{frameCost} USD</strong></>}.</p>}
+          {!v.preview && <small>Uses your prompt as written. You can review the video price before buying the video.</small>}
+          {(v.preview || v.sessionFrames > 0) && <p>Spent on frames so far: {usd(v.sessionFrames)}</p>}
+          {v.frameWarning && <p role="alert">{v.frameWarning}</p>}
+          <div className="video-actions">
+            {v.preview && <button type="button" className="btn btn-primary" disabled={!s.prompt.trim()}
+              onClick={() => { setFile(undefined); void v.attachFrame(); }}>Use as starting frame</button>}
+            <button type="button" className={v.preview ? "btn" : "btn btn-primary"} disabled={!!v.frameWarning || !s.prompt.trim()}
+              onClick={() => void v.generateFrame()}>{v.preview ? "Retry frame (" + frameCost + ")" : "Generate starting frame for " + frameCost}</button>
+            <button type="button" className="btn btn-ghost" onClick={removeImage}>{v.preview ? "Discard frame" : "Cancel"}</button>
+          </div>
+        </section>}
 
         {(excluded || shorter) && <div className="video-panel" role="status">
           {excluded && o && <p>Your {usd(cap.maxUsd)} ceiling left out {excluded.m.name} ({excluded.quote.duration}{excluded.quote.resolution && ", " + resolutionLabel(excluded.quote.resolution)}) at {usd(excluded.price)}. Vesta picked {o.m.name} at {usd(o.price)} instead.</p>}
@@ -302,6 +331,11 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
               o.quote.audio === true ? "Sound on" : o.m.fixedAudio ? "Built in sound" : "Silent"].filter(Boolean).map(x => <li key={x as string}>{x}</li>)}
           </ul>
           <p className="quote-note">Venice can change this price. Vesta checks it again before submitting. Review your prompt above.</p>
+          {(v.attached || v.frames > 0) && <div className="frame-total">
+            <p>Starting frame(s) already spent: {usd(v.frames)}</p>
+            <p>This video generation quote: {usd(o.price)}</p>
+            <p><strong>Combined total for this clip: {usd(combinedUsd(v.frames, o.price))}</strong></p>
+          </div>}
           <button type="button" className="btn btn-primary" onClick={() => void v.generate()}>Generate video for {usd(o.price)}</button>
         </article>}
       </fieldset>}
@@ -321,7 +355,7 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
             desktop && current ? <button className="btn btn-primary" onClick={() => void download(current)}>Download MP4</button> :
             <a download="Vesta.mp4" className="btn btn-primary" href={output.url}>Download MP4</a>}
           <button className="btn" disabled={!!stage} onClick={v.reset}>Edit prompt</button>
-          <button className="btn" disabled={!!stage} onClick={() => { v.reset(); v.setLookup(false); setFile(undefined); edit({ prompt: "", image: "", input: "Text", hint: "" }); v.setEnhance(!manual); }}>Create another</button>
+          <button className="btn" disabled={!!stage} onClick={() => { v.reset(); v.newClip(); v.setLookup(false); setFile(undefined); edit({ prompt: "", image: "", input: "Text", hint: "" }); v.setEnhance(!manual); }}>Create another</button>
         </div>
         {v.cleanupPending && <p>Your video is safe here. Venice cleanup is pending. <button disabled={!!stage} className="btn" onClick={v.resume}>Retry cleanup</button></p>}
       </article>}

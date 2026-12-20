@@ -2,6 +2,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 const fields = {
+  image: ["model","prompt","negative_prompt","width","height","aspect_ratio","format","safe_mode","hide_watermark","return_binary"],
   quote: ["model","duration","resolution","aspect_ratio","audio","hdr"],
   queue: ["model","duration","resolution","aspect_ratio","audio","prompt","negative_prompt","image_url"],
   retrieve: ["model","queue_id","delete_media_on_completion"],
@@ -18,8 +19,12 @@ export function registerVideo(app,getKey,origins,send=fetch) {
     const link = action==="download" || action==="revoke";
     const body = req.body || {};
     if ((req.headers.origin && !origins.includes(req.headers.origin)) ||
-      (action!=="models" && (!req.is("application/json") || !body.model ||
+      (action!=="models" && action!=="image_models" && (!req.is("application/json") || !body.model ||
         Object.keys(body).some(k=>!fields[action].includes(k))))) return res.sendStatus(400);
+    if (action==="image") {
+      if (typeof body.model!=="string" || !body.model.trim() || typeof body.prompt!=="string" || !body.prompt.trim()) return res.sendStatus(400);
+      body.return_binary=false;
+    }
     if (link && (!body.download_url || issued.get(body.queue_id)!==body.download_url)) return res.sendStatus(403);
     if (action==="retrieve" && body.delete_media_on_completion!==false) return res.sendStatus(400);
     if (action==="queue" && (!body.prompt || !body.duration)) return res.sendStatus(400);
@@ -28,7 +33,8 @@ export function registerVideo(app,getKey,origins,send=fetch) {
     if(!key) return res.sendStatus(401);
     const stop=new AbortController();
     res.on("close",()=>stop.abort());
-    const path=action==="models" ? "models?type=video" : action==="enhance" ? "chat/completions" : "video/"+action;
+    const path=action==="image_models" ? "models?type=image" : action==="image" ? "image/generate" :
+      action==="models" ? "models?type=video" : action==="enhance" ? "chat/completions" : "video/"+action;
     try {
       const response=await send(link ? body.download_url : "https://api.venice.ai/api/v1/"+path,{
         method:link ? action==="download" ? "GET":"DELETE" : req.method,
@@ -66,6 +72,7 @@ export function registerVideo(app,getKey,origins,send=fetch) {
       else res.destroy();
     }
   }
+  app.get("/api/video/image_models",route);
   app.get("/api/video/models",route);
   for(const action of Object.keys(fields)) app.post("/api/video/"+action,route);
 }

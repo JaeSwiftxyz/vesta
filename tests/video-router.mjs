@@ -1,7 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {videoModels,defaults,candidates,intent,rank,allowed,durationOptions,resolutionOptions,resolutionLabel,visibleResolutions,shorterQuotes} from "../src/lib/videoRouter.ts";
+import {imageModels,combinedUsd,frameSize,videoModels,defaults,candidates,intent,rank,allowed,durationOptions,resolutionOptions,resolutionLabel,visibleResolutions,shorterQuotes} from "../src/lib/videoRouter.ts";
 
+test("Frame selection uses generation or default tier USD, then fast models for ties",()=>{
+ const image=(id,pricing,constraints={})=>({id,model_spec:{pricing,constraints}});
+ const list=imageModels({data:[
+   image("missing",{upscale:{usd:0.001}}),image("other",{generation:{usd:0.01}}),
+   image("z-image-turbo",{generation:{usd:0.01,diem:1}},{widthHeightDivisor:8}),
+   image("tiers",{resolutions:{"1K":{usd:0.001},"2K":{usd:0.03}}},{defaultResolution:"2K"}),
+   image("quality",{quality:{"1K":{low:{usd:0.001},high:{usd:0.04}}}},{defaultResolution:"1K",defaultQuality:"high"}),
+   image("invalid",{generation:{usd:-1}}),image("missing-tier",{resolutions:{"1K":{usd:0.01}}}),
+   image("z-image-turbo",{generation:{usd:0}}),null
+ ]});
+ assert.equal(list[0].id,"z-image-turbo");
+ assert.deepEqual(list.map(m=>m.price),[0.01,0.01,0.03,0.04,undefined,undefined,undefined]);
+ assert.deepEqual(frameSize(list[0],"9:16"),{width:576,height:1024});
+ assert.equal(imageModels([image("cheap",{generation:{usd:0.005}}),image("z-image-turbo",{generation:{usd:0.01}})])[0].id,"cheap");
+});
+test("Frame retries and video quotes share one ceiling without rounding away fractional cents",()=>{
+ const spent=combinedUsd(0.005,0.01);
+ assert.equal(combinedUsd(spent,0.45),0.465);
+ assert.equal(combinedUsd(0.1,0.2),0.3);
+ const offers=[{...pick({})[0],price:0.45}];
+ assert.equal(rank(offers,"Balanced",{enabled:true,maxUsd:0.465},spent).length,1);
+ assert.equal(rank(offers,"Balanced",{enabled:true,maxUsd:0.464},spent).length,0);
+});
 const raw=(id,extra={})=>({id,model_spec:{constraints:{durations:["10s","5s"],resolutions:["720p","1080p"],aspect_ratios:["9:16","16:9"]},...extra}});
 const models=videoModels({data:[raw("new-t2v",{capabilities:{supportsAudioConfig:true}}),raw("slow-i2v"),raw("r2v"),raw("cheap-t2v"),null,raw("r2v")]});
 const pick=opts=>candidates(models,{...defaults,prompt:"City",...opts});

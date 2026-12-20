@@ -2,6 +2,26 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import {registerVideo} from "../server/videoRoutes.js";
+test("Image proxy restricts fields and forces JSON output",async t=>{
+ const app=express(),calls=[];
+ app.use(express.json());
+ registerVideo(app,()=>"dummy",[],async (path,opts)=>{
+   calls.push([path,opts.method,opts.body]);
+   return Response.json({});
+ });
+ const server=app.listen(0,"127.0.0.1");t.after(()=>server.close());
+ await new Promise(r=>server.once("listening",r));
+ const url="http://127.0.0.1:"+server.address().port+"/api/video/image";
+ const post=body=>fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+ await fetch(url+"_models");
+ for(const body of [{model:"a"},{prompt:"city"},{model:"a",prompt:" "},{model:"a",prompt:"city",variants:2}])
+   assert.equal((await post(body)).status,400);
+ await post({model:"a",prompt:"city",return_binary:true});
+ assert.deepEqual(calls,[
+   ["https://api.venice.ai/api/v1/models?type=image","GET",undefined],
+   ["https://api.venice.ai/api/v1/image/generate","POST",JSON.stringify({model:"a",prompt:"city",return_binary:false})]
+ ]);
+});
 test("Loopback proxy streams binary and never authenticates the signed URL",async t=>{
  const app=express();app.use(express.json());
  const calls=[],url="https://api.venice.ai/example.mp4";

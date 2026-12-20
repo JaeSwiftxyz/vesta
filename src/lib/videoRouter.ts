@@ -60,6 +60,47 @@ export function durationOptions(models: { durations: string[] }[]) {
   return [...new Set(models.flatMap(m => m.durations))].sort((a, b) => parseInt(a) - parseInt(b));
 }
 
+const preferredImages = ["z-image-turbo", "qwen-image-2-1-turbo", "grok-imagine-image"];
+export function imageModels(raw: any) {
+  const list = raw?.data ?? raw;
+  const seen = new Set<string>();
+  return (Array.isArray(list) ? list : []).flatMap(m => {
+    const id = m?.id;
+    if (typeof id !== "string" || !id || seen.has(id) || (m.type && m.type !== "image")) return [];
+    seen.add(id);
+    const spec = m.model_spec ?? {};
+    const c = spec.constraints ?? {};
+    const p = spec.pricing ?? m.pricing ?? {};
+    // Requests omit quality and resolution. Only use the published default tier.
+    const tier = p.quality?.[c.defaultResolution]?.[c.defaultQuality]
+      ?? p.resolutions?.[c.defaultResolution] ?? p.generation ?? p.image ?? p.per_image;
+    const amount = tier?.usd ?? tier;
+    const priority = preferredImages.indexOf(id);
+    return [{id, name: typeof spec.name === "string" ? spec.name as string : id,
+      price: validPrice(amount) ? amount : undefined,
+      priority: priority < 0 ? preferredImages.length : priority,
+      shapes: strings(c.aspectRatios ?? c.aspect_ratios),
+      limit: Number(c.promptCharacterLimit) || Infinity,
+      divisor: Number(c.widthHeightDivisor) || 0}];
+  }).sort((a,b) => (a.price ?? Infinity) - (b.price ?? Infinity) || a.priority - b.priority);
+}
+export type ImageModel = ReturnType<typeof imageModels>[number];
+
+export function frameSize(model: ImageModel, shape: string) {
+  if (model.shapes.length) return model.shapes.includes(shape) ? {aspect_ratio:shape} : undefined;
+  if (!model.divisor) return {aspect_ratio:shape};
+  // Models without ratio presets use dimensions in multiples of their divisor.
+  const [w,h] = shape.split(":").map(Number);
+  const scale = Math.floor(1024 / Math.max(w,h) / model.divisor) * model.divisor;
+  if (!(scale > 0 && w > 0 && h > 0)) return;
+  return {width:w*scale, height:h*scale};
+}
+
+export function combinedUsd(frames: number, video: number) {
+  // Avoid binary addition noise on the receipt and at the exact ceiling.
+  return Number((frames + video).toPrecision(15));
+}
+
 export function videoModels(raw: any) {
   const list = raw?.data ?? raw;
   const seen = new Set<string>();
@@ -135,7 +176,7 @@ export function candidates(models: Model[], s: Settings) {
   const i = intent(s);
   return models.flatMap(m => {
     if ((s.manual && s.manual !== m.id) || !m.inputs.includes(s.input as Input) || !m.durations.length ||
-      (s.input !== "Text" && !s.image) || [...s.prompt.trim()].length > m.limit ||
+      (s.input !== "Text" && !s.image) || [...s.prompt].length > m.limit ||
       (i.duration && !m.durations.includes(i.duration)) ||
       (i.resolution && !modelResolution(m, i.resolution)) ||
       (i.shape && m.shapes.length && !m.shapes.includes(i.shape)) ||
@@ -150,7 +191,7 @@ export function candidates(models: Model[], s: Settings) {
     return resolutions.map(resolution => {
       const quote = { model: m.id, duration, ...(resolution && {resolution}), ...(shape && {aspect_ratio:shape}),
         ...(audio !== undefined && {audio}) };
-      const body = { ...quote, prompt:s.prompt.trim(), ...(s.image && {image_url:s.image}),
+      const body = { ...quote, prompt:s.prompt, ...(s.image && {image_url:s.image}),
         ...(s.negative.trim() && {negative_prompt:s.negative.trim()}) };
       const fit = (i.dialogue && i.audio && m.dialogue ? 5 : 0) +
         (i.action && m.traits.some(t => ["cinematic","motion","action"].includes(t)) ? 3 : 0) +
@@ -185,8 +226,8 @@ export function validPrice(price: unknown): price is number {
 export function allowed(price: number, cap: PriceCeilingSettings) {
   return validPrice(price) && (!cap.enabled || (validLimit(cap.maxUsd) && ceilingVerdict(price,cap.maxUsd).ok));
 }
-export function rank(offers: Offer[], quality: string, cap: PriceCeilingSettings) {
-  const options = offers.filter(o => allowed(o.price,cap));
+export function rank(offers: Offer[], quality: string, cap: PriceCeilingSettings, frames = 0) {
+  const options = offers.filter(o => validPrice(o.price) && allowed(combinedUsd(frames,o.price),cap));
   const max = Math.max(...options.map(o => o.price),0.000001);
   function score(o:Offer) {
     return o.fit + o.quality + (quality === "Balanced" ? Number(o.fast)*0.4 - 2*o.price/max : 0);

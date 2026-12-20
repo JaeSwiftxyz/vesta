@@ -66,6 +66,14 @@ async fn request(
             let token = account.token().map_err(|code| json!({"status":code}))?;
             match action {
                 "models" => client.get(format!("{base}/models?type=video")),
+                "image_models" => client.get(format!("{base}/models?type=image")),
+                "image" => {
+                    let mut body = payload;
+                    body.as_object_mut()
+                        .ok_or_else(failed)?
+                        .insert("return_binary".into(), json!(false));
+                    client.post(format!("{base}/image/generate")).json(&body)
+                }
                 "enhance" => client
                     .post(format!("{base}/chat/completions"))
                     .json(&payload),
