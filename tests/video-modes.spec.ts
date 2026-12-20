@@ -8,11 +8,14 @@ const text={id:"writer",model_spec:{privacy:"private",traits:["fastest"],pricing
 const button=(page:Page,name:string)=>page.getByRole("button",{name,exact:true});
 const setup=async(page:Page,mode="browser",scenario="")=>{
  const calls:any[]=[];
- await page.addInitScript(({catalog,bytes,text})=>{
+ const writers=[text,{id:"venice-uncensored-1-2",model_spec:{name:"Polisher",privacy:"private",pricing:{input:1,output:2}}}];
+ const videos=scenario==="ceiling" ? [...catalog,{id:"premium-t2v",model_spec:{...catalog[0].model_spec,name:"Premium",traits:["highest_quality"]}}] : catalog;
+ const response={choices:[{finish_reason:scenario==="length"?"length":"stop",message:{content:'Enhanced prompt: "A slow pan across a city"'}}]};
+ await page.addInitScript(({catalog,bytes,writers,response})=>{
    sessionStorage.setItem("venice-chat-credential","offline");
    Object.assign(window,{calls:[],__TAURI_INTERNALS__:{invoke:async(name:string,args:any)=>{
      if(name==="status")return [true,false];
-     if(name==="models")return {data:[text]};
+     if(name==="models")return {data:writers};
      if(name==="video_read")return Uint8Array.from(bytes).buffer;
      if(name==="video_save")return "result.mp4";
      if(name==="video_save_history" && args instanceof ArrayBuffer && args.byteLength === bytes.length){
@@ -23,25 +26,30 @@ const setup=async(page:Page,mode="browser",scenario="")=>{
      (window as any).calls.push(args.action);
      switch(args.action){
        case "models":return {data:catalog};
+       case "enhance":(window as any).enhanceBody=args.payload;return response;
        case "quote":return {quote:0.45};
        case "queue":return {model:args.payload.model,queue_id:"desk"};
        case "retrieve":return {file:args.id,size:bytes.length};
        case "complete":return {success:true};
      }
    }}});
- },{catalog,bytes:Array.from(bytes),text});
+ },{catalog:videos,bytes:Array.from(bytes),writers,response});
  await page.route("**/api/**",async route=>{
    const req=route.request(),u=new URL(req.url()),action=u.pathname.split("/").pop()!;
-   if(action==="models" && !u.search && !u.pathname.includes("/video/"))return route.fulfill({json:mode==="local"?{models:[{id:"writer",name:"Writer",privacy:"private",pricing:{inputPerMillionUsd:1,outputPerMillionUsd:2}}]}:{data:[text]}});
+   if(action==="models" && !u.search && !u.pathname.includes("/video/"))return route.fulfill({json:mode==="local"
+     ? {models:writers.map(({id,model_spec})=>({id,name:id==="writer"?"Writer":"Polisher",privacy:"private",traits:model_spec.traits,pricing:{inputPerMillionUsd:1,outputPerMillionUsd:2}}))}
+     : {data:writers}});
    if(!u.pathname.includes("/video/") && !u.search && action!=="completions")return route.fulfill({json:{hasKey:true,ok:true,balances:{USD:7}}});
    const body=req.postDataJSON();
    calls.push({action,body});
    const count=calls.filter(c=>c.action===action).length;
    const ok=(json:any)=>route.fulfill({json});
    switch(action){
-     case "models":return ok({data:catalog});
-     case "enhance":case "completions":return ok({choices:[{message:{content:"A slow pan across a city"}}]});
-     case "quote":return ok({quote:scenario==="changed" && count>1?2:0.45});
+     case "models":return ok({data:videos});
+     case "enhance":case "completions":return ok(response);
+     case "quote":
+       if(scenario==="ceiling" && body.model==="premium-t2v")return ok({quote:body.duration==="5s"?0.35:1.2});
+       return ok({quote:scenario==="changed" && count>1?2:0.45});
      case "queue":return ok({queue_id:"q",model:body.model,...(scenario==="link" && {download_url:link})});
      case "retrieve":
        if(scenario==="refunded")return route.fulfill({status:503,json:{retryable:false,credits_refunded:true}});
@@ -130,12 +138,87 @@ test("stop and resume reuse one job across workspaces",async({page})=>{
  await expect(page.locator("video")).toBeVisible();
  expect(calls.filter(c=>c.action==="queue")).toHaveLength(1);
 });
+for(const mode of ["browser","local","desktop"])test(mode+" enhances once and preserves the checkbox and original",async({page})=>{
+ const calls=await setup(page,mode);
+ const enhance=page.getByLabel("Enhance prompt",{exact:true});
+ await enhance.check();
+ await expect(page.getByLabel(/Look up how named people/)).not.toBeChecked();
+ await button(page,"Prepare video").click();
+ await expect(page.getByLabel("Enhanced prompt (24 characters; original was 14 characters)")).toHaveValue("A slow pan across a city");
+ await expect(page.getByText("Enhanced with Polisher. Original kept.")).toBeVisible();
+ await expect(enhance).toBeChecked();
+ await button(page,"Prepare video").click();
+ await expect(button(page,"Generate video for $0.45")).toBeEnabled();
+ const bodies=mode==="desktop"
+   ? await page.evaluate(()=>(window as any).calls.filter((a:string)=>a==="enhance").map(()=>(window as any).enhanceBody))
+   : calls.filter(c=>["enhance","completions"].includes(c.action)).map(c=>c.body);
+ expect(bodies).toHaveLength(1);
+ expect(bodies[0]).toMatchObject({model:"venice-uncensored-1-2",max_completion_tokens:2048,
+   venice_parameters:{disable_thinking:true,strip_thinking_response:true,enable_web_search:"off"}});
+ await button(page,"Use original").click();
+ await expect(page.getByLabel("Describe your video")).toHaveValue("City at sunset");
+});
+for(const [scenario,idea] of [["detailed","A kite drifts across the water. ".repeat(24)],["dialogue",'A sign says "OPEN"'],["length","City"]]){
+ test("keeps the original for "+scenario,async({page})=>{
+   const calls=await setup(page,"browser",scenario);
+   const enhance=page.getByLabel("Enhance prompt",{exact:true});
+   await enhance.check();
+   const prompt=page.getByLabel("Describe your video");
+   await prompt.fill(idea);
+   if(scenario==="detailed"){
+     await expect(enhance).not.toBeChecked();
+     await expect(page.getByText(/Detailed prompts work best/)).toBeVisible();
+     await enhance.check();
+   }
+   await button(page,"Prepare video").click();
+   await expect(page.getByText("Enhancement shortened or changed your prompt, so your original was kept.")).toBeVisible();
+   await expect(prompt).toHaveValue(idea);
+   await expect(enhance).toBeChecked();
+   expect(calls.filter(c=>c.action==="completions")).toHaveLength(1);
+ });
+}
+test("web lookup requires opting in",async({page})=>{
+ const calls=await setup(page);
+ await page.getByLabel("Enhance prompt",{exact:true}).check();
+ await page.getByLabel(/Look up how named people/).check();
+ await button(page,"Prepare video").click();
+ await expect(button(page,"Use original")).toBeVisible();
+ const body=calls.find(c=>c.action==="completions").body;
+ expect(body.venice_parameters.enable_web_search).toBe("on");
+ expect(body.messages[0].content).toContain("Keep the person's name.");
+});
+for(const limit of ["0.50","0.40"])test("shorter quote advice at "+limit+" never buys a clip",async({page})=>{
+ const calls=await setup(page,"browser","ceiling");
+ const studio=page.locator(".video-work");
+ await studio.getByLabel("Price ceiling",{exact:true}).check();
+ const ceiling=studio.getByLabel("Maximum USD",{exact:true});
+ await ceiling.fill(limit);
+ const duration=studio.getByLabel("Duration",{exact:true});
+ await duration.selectOption("10s");
+ await button(page,"Prepare video").click();
+ if(limit==="0.50"){
+   await expect(page.getByText("Your $0.50 ceiling left out Premium (10s, 1080p) at $1.20. Vesta picked Studio at $0.45 instead.")).toBeVisible();
+   await expect(button(page,"Generate video for $0.45")).toBeEnabled();
+ }else{
+   await expect(studio.getByRole("alert")).toHaveText("The lowest verified price is $0.45. This exceeds your price ceiling.");
+   await expect(page.getByText(/Generate video for/)).toHaveCount(0);
+ }
+ await expect(page.getByText("Or make a 5s clip with Premium for $0.35.")).toBeVisible();
+ if(limit==="0.50") expect(calls.filter(c=>c.action==="quote")).toHaveLength(3);
+ await button(page,"Prepare 5s clip").click();
+ await expect(duration).toHaveValue("5s");
+ await expect(button(page,"Generate video for $0.35")).toBeEnabled();
+ expect(Number(await ceiling.inputValue())).toBe(Number(limit));
+ expect(calls.some(c=>c.action==="queue")).toBe(false);
+});
 test("editable enhanced prompt never auto submits",async({page})=>{
  const calls=await setup(page);await page.getByLabel("Enhance prompt",{exact:true}).check();
  await button(page,"Prepare video").click();
  await expect(button(page,"Generate video for $0.45")).toBeVisible();
  await page.getByLabel("Enhanced prompt").fill("Edited");
  await expect(button(page,"Generate video for $0.45")).toHaveCount(0);
+ await button(page,"Use original").click();
+ await expect(page.getByLabel("Describe your video")).toHaveValue("City at sunset");
  expect(calls.filter(c=>c.action==="queue")).toHaveLength(0);
  expect(calls.find(c=>c.action==="completions").body.venice_parameters.enable_web_search).toBe("off");
 });

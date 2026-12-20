@@ -16,7 +16,7 @@ export const videoTips = {
   resolution: "How sharp the video looks, and higher resolutions usually cost more and take longer.",
   sound: "Auto adds sound when a model can, With Sound only uses models that make audio, and Silent skips models that always add sound.",
   ceiling: "Vesta will not show or submit a video whose live USD quote is above this amount.",
-  enhance: "A private Venice text model rewrites your idea into a detailed video prompt first, using a small amount of separate text credits.",
+  enhance: "A private Venice text model expands short ideas and polishes detailed scripts without removing details. This uses separate text credits.",
 };
 const ACCEPT = ["image/jpeg", "image/png", "image/webp"];
 const shapeName: Record<string, string> = { "16:9": "Landscape", "9:16": "Vertical", "1:1": "Square" };
@@ -54,7 +54,7 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
   update: (c: PriceCeilingSettings) => void; balance: () => void; spent: (usd: number) => void;
 }) {
   const v = useVideo(active, texts, cap, balance, spent);
-  const { settings: s, edit, offer: o, stage, job, output } = v;
+  const { settings: s, edit, offer: o, stage, job, output, enhanced, excluded, shorter } = v;
   const uid = useId();
   const [confirmClear, setConfirmClear] = useState(false);
   const player = useRef<HTMLVideoElement>(null);
@@ -151,7 +151,7 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
           <div className="segmented" role="group" aria-label="Video mode">
             {["Auto", "Manual"].map(mode => <button key={mode} type="button" className="btn" disabled={!!stage}
               aria-pressed={manual === (mode === "Manual")} onClick={() => {
-                setManual(mode === "Manual"); edit({ manual: "", negative: "" }); v.setEnhance(mode === "Auto" && !v.original);
+                setManual(mode === "Manual"); edit({ manual: "", negative: "" }); v.setEnhance(mode === "Auto" && !v.detailed);
               }}>{mode}</button>)}
           </div>
           <InfoTip label="Auto and Manual" text={videoTips.mode} />
@@ -160,7 +160,9 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
 
       {active && !job && !output && <fieldset disabled={!!stage || reading}>
         <div className="video-panel prompt-panel">
-          <label htmlFor={uid + "prompt"}>{v.original ? "Enhanced prompt" : "Describe your video"}</label>
+          <label htmlFor={uid + "prompt"}>{enhanced
+            ? `Enhanced prompt (${[...s.prompt].length} characters; original was ${[...v.original].length} characters)`
+            : "Describe your video"}</label>
           <textarea id={uid + "prompt"} rows={4} placeholder="A slow flight over a misty forest at sunrise"
             value={s.prompt} onChange={e => edit({ prompt: e.target.value })} />
           <div className="prompt-foot">
@@ -172,11 +174,21 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
               <InfoTip label="Enhance prompt" text={videoTips.enhance} />
             </div>
             <div className="prompt-meta">
-              {v.original && <button type="button" className="btn btn-ghost tiny" onClick={() => { edit({ prompt: v.original, hint: "" }); v.setOriginal(""); }}>Use original</button>}
-              <small>{[...s.prompt].length.toLocaleString()} characters{selected && " of " + selected.limit.toLocaleString()}</small>
+              {enhanced && <small>Enhanced with {enhanced.model}. Original kept.</small>}
+              {v.original && <button type="button" className="btn btn-ghost tiny" onClick={v.restoreOriginal}>Use original</button>}
+              {!enhanced && <small>{[...s.prompt].length.toLocaleString()} characters{selected && " of " + selected.limit.toLocaleString()}</small>}
             </div>
           </div>
-          {v.enhance && <small className="enhance-note">{v.textModel ? "Uses separate Venice text credits with " + v.textModel.name + ". " +
+          {v.detailed && !v.enhance && !enhanced && <small>Detailed prompts work best as written. Turn on Enhance to polish it.</small>}
+          {v.rejected && <small role="alert">Enhancement shortened or changed your prompt, so your original was kept.</small>}
+          <div className="lookup-option">
+            <label className="check">
+              <input type="checkbox" checked={v.lookup} disabled={!v.needsEnhancement} onChange={e => v.setLookup(e.target.checked)} />
+              Look up how named people look (web)
+            </label>
+            <small>Some video models refuse real people's likenesses, and Venice asks for a real person's consent before their likeness is used.</small>
+          </div>
+          {v.needsEnhancement && <small className="enhance-note">{v.textModel ? "Uses separate Venice text credits with " + v.textModel.name + ". " +
             (v.cost === "unknown" ? "Price unavailable." : "Estimated cost " + usd(Number(v.cost.toPrecision(4))) + ".") : "No text model available. Your original prompt will be used."}</small>}
         </div>
 
@@ -257,6 +269,13 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
           <button type="button" className="btn btn-ghost refresh" onClick={() => void v.discover()}>Refresh models</button>
         </div>
 
+        {(excluded || shorter) && <div className="video-panel" role="status">
+          {excluded && o && <p>Your {usd(cap.maxUsd)} ceiling left out {excluded.m.name} ({excluded.quote.duration}{excluded.quote.resolution && ", " + resolutionLabel(excluded.quote.resolution)}) at {usd(excluded.price)}. Vesta picked {o.m.name} at {usd(o.price)} instead.</p>}
+          {shorter && <>
+            <p>Or make a {shorter.duration} clip with {shorter.name} for {usd(shorter.price)}.</p>
+            <button type="button" className="btn" onClick={() => void v.prepare(undefined,shorter.duration)}>Prepare {shorter.duration} clip</button>
+          </>}
+        </div>}
         {v.offers.length > 0 && <details className="video-panel compare" open={manual && !o}><summary>Compare live prices</summary>
           <label>Filter by maximum USD<input type="number" step="any" value={price} onChange={e => setPrice(e.target.value)} /></label>
           {v.offers.slice().sort((a, b) => a.price - b.price).filter(item => !price || item.price <= Number(price)).map(item =>
@@ -302,7 +321,7 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
             desktop && current ? <button className="btn btn-primary" onClick={() => void download(current)}>Download MP4</button> :
             <a download="Vesta.mp4" className="btn btn-primary" href={output.url}>Download MP4</a>}
           <button className="btn" disabled={!!stage} onClick={v.reset}>Edit prompt</button>
-          <button className="btn" disabled={!!stage} onClick={() => { v.reset(); v.setOriginal(""); setFile(undefined); edit({ prompt: "", image: "", input: "Text", hint: "" }); v.setEnhance(!manual); }}>Create another</button>
+          <button className="btn" disabled={!!stage} onClick={() => { v.reset(); v.setLookup(false); setFile(undefined); edit({ prompt: "", image: "", input: "Text", hint: "" }); v.setEnhance(!manual); }}>Create another</button>
         </div>
         {v.cleanupPending && <p>Your video is safe here. Venice cleanup is pending. <button disabled={!!stage} className="btn" onClick={v.resume}>Retry cleanup</button></p>}
       </article>}

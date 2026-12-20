@@ -1,12 +1,48 @@
 import { useEffect, useRef, useState } from "react";
 import type { PriceCeilingSettings, VeniceModel } from "../types";
-import { allowed, candidates, defaults, intent, rank, validPrice, videoModels, type Model, type Offer, type Settings } from "../lib/videoRouter";
+import { allowed, candidates, defaults, intent, rank, shorterQuotes, validPrice, videoModels, type Model, type Offer, type Settings } from "../lib/videoRouter";
 import { progress, VideoError } from "../lib/videoJob";
 import { videoHistory, maxHistoryBytes, type VideoRecord } from "../lib/videoHistoryDb";
 import { cleanup, release, retrieve, videoRequest, type Job, type Media } from "../services/video";
 import { estimateRequestCostUsd, validLimit, limitPrompt } from "../lib/priceCeiling";
+import { isUncensored } from "../lib/modelPolicy.js";
 
-const direction = "Rewrite the idea as one concise video production prompt with subject, camera, lighting, timing, motion and sound. Preserve exact dialogue and all requested constraints. Return only the prompt.";
+const instruction = "You prepare prompts for AI video models. If the idea is short, expand it into one clear shot description in this order: camera shot and movement, subject and action, setting and lighting, physical detail, mood and sound. If the idea is already detailed, only polish wording and add missing camera, lighting or sound detail. Never summarize, shorten, reorder or drop anything. Keep every named person, character, object, action, story beat, line of dialogue and on-screen text exactly as written and in the same order. Do not add new characters, dialogue or text. Use positive phrasing. Return only the prompt.";
+const appearance = " For any named real person in the idea, you may add a short factual description of their usual public appearance, such as hair, build and signature clothing. Keep the person's name.";
+const maxTokens = 2048;
+
+function writer(texts: VeniceModel[]) {
+  const privateModels = texts.filter(t => t.privacy === "private");
+  const uncensored = privateModels.filter(isUncensored);
+  return privateModels.find(t => t.id === "venice-uncensored-1-2")
+    ?? uncensored.find(t => t.capabilities?.supportsReasoning === false)
+    ?? uncensored[0] ?? privateModels.find(t => t.traits?.includes("fastest")) ?? privateModels[0];
+}
+
+function cleanRewrite(value: string) {
+  let prompt = value.trim();
+  // Wrappers may also appear inside one another.
+  for (let i = 0; i < 3; i++) {
+    prompt = prompt.replace(/^Enhanced prompt:\s*/i, "")
+      .replace(/^\x60{3}(?:[\w-]+\r?\n)?([\s\S]*?)\x60{3}$/, "$1")
+      .replace(/^(?:"([^"]*)"|“([^”]*)”|'([^']*)'|‘([^’]*)’)$/, "$1$2$3$4").trim();
+  }
+  return prompt;
+}
+
+function preservesPrompt(original: string, prompt: string) {
+  const length = [...original].length;
+  if (!prompt || (length > 600 && [...prompt].length < length * 0.9)) return false;
+  const quotes = /"([^"]+)"|“([^”]+)”|«([^»]+)»|(?<![\p{L}\p{N}])['‘](.+?)['’](?![\p{L}\p{N}])/gsu;
+  let position = 0;
+  for (const match of original.matchAll(quotes)) {
+    const text = match[1] ?? match[2] ?? match[3] ?? match[4];
+    const index = prompt.indexOf(text, position);
+    if (index < 0) return false;
+    position = index + text.length;
+  }
+  return true;
+}
 export const usd = (n:number) => "$"+(n===0 || n>=0.01 && Number(n.toFixed(2))===n ? n.toFixed(2) : String(n));
 function wait(ms:number,signal:AbortSignal) {
   return new Promise<void>((resolve,reject)=>{
@@ -19,7 +55,14 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
   const [models,setModels]=useState<Model[]>([]);
   const [settings,setSettings]=useState(defaults);
   const [enhance,setEnhance]=useState(true);
+  const [lookup,setLookup]=useState(false);
   const [original,setOriginal]=useState("");
+  const [enhancement,setEnhancement]=useState<{model:string} | "rejected">();
+  const enhanced = enhancement === "rejected" ? undefined : enhancement;
+  const detailed = [...settings.prompt].length > 600;
+  const needsEnhancement = enhance && !enhancement;
+  const web = lookup ? "on" : "off";
+  const direction = instruction + (lookup ? appearance : "");
   const [offers,setOffers]=useState<Offer[]>([]);
   const [stage,setStage]=useState("");
   const [message,setMessage]=useState("");
@@ -70,17 +113,26 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
   const [approvedCap,setApprovedCap]=useState("");
   const capKey=JSON.stringify(cap);
   const offer=approvedCap===capKey ? rank(offers,settings.quality,cap)[0] : undefined;
-  const textModel=texts.filter(t=>t.privacy==="private" || t.privacy==="anonymized")
-    .sort((a,b)=>Number(!!b.traits?.includes("fastest"))-Number(!!a.traits?.includes("fastest")) ||
-      Number(b.privacy==="private")-Number(a.privacy==="private"))[0];
+  const textModel=writer(texts);
   const idea=settings.prompt.trim();
   const description=idea+"\nSound: "+settings.sound+". Input: "+settings.input+". "+
     [settings.duration,settings.shape,settings.resolution].filter(Boolean).join(" ");
-  const cost=estimateRequestCostUsd({systemPrompt:direction,messages:[],draftText:description,pendingImageCount:0,maxTokens:512},textModel);
-  const blocked=cap.enabled && (!validLimit(cap.maxUsd) || (enhance && !!textModel && (cost==="unknown" || cost>cap.maxUsd)));
+  const cost=estimateRequestCostUsd({systemPrompt:direction,messages:[],draftText:description,pendingImageCount:0,maxTokens,web},textModel);
+  const blocked=cap.enabled && (!validLimit(cap.maxUsd) || (needsEnhancement && !!textModel && (cost==="unknown" || cost>cap.maxUsd)));
 
   function edit(change:Partial<Settings>) {
+    if (change.prompt !== undefined) {
+      setEnhancement(undefined);
+      if (!change.prompt) setOriginal("");
+      if ([...change.prompt].length > 600) setEnhance(false);
+      change = {...change, hint:""};
+    }
     setOffers([]);setMessage("");setSettings(prev=>({...prev,...change}));
+  }
+  function restoreOriginal() {
+    edit({prompt:original});
+    setOriginal("");
+    setEnhance(false);
   }
   function stop(){
     running.current?.abort();running.current=null;setStage("");setPercent(undefined);
@@ -115,32 +167,65 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
     if(!validPrice(data?.quote)) throw new Error();
     return data.quote as number;
   }
-  function prepare(compare?:Model[]){
+  const best = cap.enabled && approvedCap===capKey ? rank(offers,settings.quality,{...cap,enabled:false})[0] : undefined;
+  const excluded = best && offer && best.price>offer.price && !allowed(best.price,cap) ? best : undefined;
+  const [alternative,setAlternative]=useState<{source:Offer; duration:string; name:string; price:number}>();
+  // Advice is independent of approval. Never wait for it to unlock Generate.
+  useEffect(()=>{
+    if (!best || (offer && !excluded) || stage) return;
+    const controller=new AbortController();
+    const {signal}=controller;
+    async function checkShorter(source:Offer) {
+      for (const {m,quote} of shorterQuotes(models,settings,source,!!offer)) {
+        if (signal.aborted) return;
+        try {
+          const amount=await price(quote,signal);
+          if (!signal.aborted && allowed(amount,cap)) {
+            setAlternative({source,duration:quote.duration,name:m.name,price:amount});
+            return;
+          }
+        } catch (e) {
+          if (e instanceof VideoError && [401,402,429].includes(e.status)) return;
+        }
+      }
+    }
+    void checkShorter(best);
+    return ()=>controller.abort();
+  },[best,excluded,offer,models,settings,stage,capKey]);
+  const shorter=best && alternative?.source===best ? alternative : undefined;
+  function prepare(compare?:Model[], shorterDuration?:string){
     if(!idea || blocked || job) return;
     setOffers([]);
-    return run(enhance ? "Enhancing prompt" : "Checking prices",async signal=>{
+    const rewrite = !compare && !shorterDuration && needsEnhancement && textModel;
+    return run(rewrite ? "Enhancing prompt" : "Checking prices",async signal=>{
       let s=settings;
-      if(!compare && enhance && textModel) {
+      if (shorterDuration) {
+        s={...settings,duration:shorterDuration};
+        setSettings(s);
+      }
+      if(rewrite) {
         try {
-          const data=await videoRequest("enhance",{model:textModel.id,stream:false,max_completion_tokens:512,
+          const data=await videoRequest("enhance",{model:rewrite.id,stream:false,max_completion_tokens:maxTokens,
             messages:[{role:"system",content:direction},{role:"user",content:description}],
-            venice_parameters:{enable_web_search:"off",enable_web_scraping:false,include_venice_system_prompt:false}},signal);
+            venice_parameters:{enable_web_search:web,disable_thinking:true,strip_thinking_response:true,
+              enable_web_scraping:false,include_venice_system_prompt:false}},signal);
           signal.throwIfAborted();
           balance();
-          const prompt=data?.choices?.[0]?.message?.content?.trim();
-          if(!prompt) throw new Error();
-          setOriginal(original || idea);
-          // A rewrite must not remove requested sound or change timing and framing.
-          const requested=intent(settings);
-          // The original idea stays as a hint so Auto keeps its sound preference
-          // without turning it into a strict filter.
-          s={...s,prompt,hint:original || idea,shape:requested.shape,duration:requested.duration,resolution:requested.resolution || ""};
-          setSettings(s);
+          const choice=data?.choices?.[0];
+          const prompt=cleanRewrite(choice?.message?.content ?? "");
+          if(choice?.finish_reason==="length" || !preservesPrompt(settings.prompt,prompt)) {
+            setEnhancement("rejected");
+          } else {
+            setOriginal(original || settings.prompt);
+            setEnhancement({model:rewrite.name});
+            const requested=intent(settings);
+            s={...s,prompt,hint:idea,shape:requested.shape,duration:requested.duration,resolution:requested.resolution || ""};
+            setSettings(s);
+          }
         } catch {
           signal.throwIfAborted();
           setMessage("Enhancement failed. Your original prompt is ready to review.");
         }
-        setEnhance(false);
       }
       if (!s.prompt.trim()) return;
       const list=compare ? candidates(compare,{...s,manual:""}) : candidates(models,s);
@@ -262,7 +347,8 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
     release(media.current);media.current=undefined;setOutput(undefined);setJob(undefined);setCleanupPending(false);
     setMessage("");setOffers([]);
   }
-  return {settings,edit,models,discover,enhance,setEnhance,original,setOriginal,offer,offers,prepare,generate,
+  return {settings,edit,models,discover,enhance,setEnhance,enhanced,detailed,needsEnhancement,lookup,setLookup,
+    original,restoreOriginal,rejected:enhancement==="rejected",offer,offers,prepare,generate,excluded,shorter,
     recent,historyError,playing,replay,updateHistory,
     stage,message,setMessage,job,percent,output,reset,cleanupPending,stop,cost,textModel,
     warning:blocked ? !validLimit(cap.maxUsd) ? limitPrompt : "Enhancement exceeds your limit or has no price. Turn it off to continue." : "",

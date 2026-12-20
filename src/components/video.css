@@ -36,6 +36,10 @@
 .video-inner :is(input,progress) {accent-color:var(--accent)}
 .prompt-foot {display:flex;justify-content:space-between;align-items:center;gap:.5rem 1rem;flex-wrap:wrap}
 .prompt-meta,.enhance {display:flex;align-items:center;gap:.5rem}
+.prompt-meta,.lookup-option {flex-wrap:wrap}
+.lookup-option {display:flex;align-items:center;gap:.4rem 1rem}
+.lookup-option .check {font-size:.82rem}
+.lookup-option small {flex:1 1 18rem}
 .check {display:inline-flex;align-items:center;gap:.5rem;font-size:.9rem;cursor:pointer}
 .check input {width:1.05rem;height:1.05rem}
 .enhance-note {display:block;font-size:.82rem}

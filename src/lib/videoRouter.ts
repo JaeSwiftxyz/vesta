@@ -79,11 +79,12 @@ export function videoModels(raw: any) {
     const hints = /\b([tir]2v|(?:text|image|reference)-to-video)\b/.test(modes)
       ? modes : (modes + " " + id + " " + name).toLowerCase().replaceAll("_", "-");
     const inputs: Input[] = [];
-    if (!c.requires_image && (caps.supportsTextToVideo ?? /\b(t2v|text-to-video|text to video|text)\b/.test(hints))) inputs.push("Text");
+    const requiresImage = c.requires_image || c.model_type === "image-to-video";
+    if (!requiresImage && (caps.supportsTextToVideo ?? /\b(t2v|text-to-video|text to video|text)\b/.test(hints))) inputs.push("Text");
     if (caps.supportsImageToVideo ?? /\b(i2v|image-to-video|image to video|image)\b/.test(hints)) inputs.push("Animate");
     if (caps.supportsReferenceToVideo ?? /\b(r2v|reference-to-video|reference to video|reference)\b/.test(hints)) inputs.push("Reference");
-    if (!inputs.length && c.requires_image && caps.supportsImageToVideo !== false) inputs.push("Animate");
-    if (!inputs.length && caps.supportsTextToVideo !== false && !c.requires_image) inputs.push("Text");
+    if (!inputs.length && requiresImage && caps.supportsImageToVideo !== false) inputs.push("Animate");
+    if (!inputs.length && caps.supportsTextToVideo !== false && !requiresImage) inputs.push("Text");
     const durations = strings(c.durations).filter(d => /^[1-9]\d*s$/.test(d)).sort((a,b) => parseInt(a)-parseInt(b));
     const all = strings(c.resolutions);
     // Keep scale factors only for a model that offers nothing else.
@@ -161,6 +162,23 @@ export function candidates(models: Model[], s: Settings) {
 }
 export type Candidate = ReturnType<typeof candidates>[number];
 export type Offer = Candidate & { price:number };
+
+/** Keep the excluded offer's exact options when an affordable choice exists.
+ * Otherwise search all shorter compatible clips, including shorter-only models. */
+export function* shorterQuotes(models: Model[], settings: Settings, best: Offer, hasChoice: boolean) {
+  const seconds = parseInt(best.quote.duration);
+  if (hasChoice) {
+    if (seconds > 5 && best.m.durations.includes("5s")) {
+      yield {m:best.m, quote:{...best.quote,duration:"5s"}};
+    }
+    return;
+  }
+  for (const duration of durationOptions(models)) {
+    if (parseInt(duration) >= seconds) break;
+    yield* candidates(models,{...settings,duration});
+  }
+}
+
 export function validPrice(price: unknown): price is number {
   return typeof price === "number" && Number.isFinite(price) && price >= 0;
 }

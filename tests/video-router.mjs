@@ -1,10 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {videoModels,defaults,candidates,intent,rank,allowed,durationOptions,resolutionOptions,resolutionLabel,visibleResolutions} from "../src/lib/videoRouter.ts";
+import {videoModels,defaults,candidates,intent,rank,allowed,durationOptions,resolutionOptions,resolutionLabel,visibleResolutions,shorterQuotes} from "../src/lib/videoRouter.ts";
 
 const raw=(id,extra={})=>({id,model_spec:{constraints:{durations:["10s","5s"],resolutions:["720p","1080p"],aspect_ratios:["9:16","16:9"]},...extra}});
 const models=videoModels({data:[raw("new-t2v",{capabilities:{supportsAudioConfig:true}}),raw("slow-i2v"),raw("r2v"),raw("cheap-t2v"),null,raw("r2v")]});
 const pick=opts=>candidates(models,{...defaults,prompt:"City",...opts});
+test("Image constraints override text hints and the default input",()=>{
+ const ids=["runway-gen4-5","runway-gen4-turbo","flux-3-first-last-frame-to-video","pixverse-c1-transition","pixverse-v5.6-transition","minimax-h3-max-multi-angle"];
+ const list=videoModels(ids.map((id,i)=>raw(id,{constraints:{model_type:"image-to-video",durations:["5s"]},
+   capabilities:i===0?{supportsTextToVideo:true}:{}})));
+ assert.equal(list.length,ids.length);
+ for(const m of list) assert.deepEqual(m.inputs,["Animate"]);
+ assert.equal(candidates(list,defaults).length,0);
+});
 test("Live discovery deduplicates without a model list",()=>{
  assert.equal(models.length,4);assert.equal(models[0].limit,2500);
  assert.deepEqual(models[0].durations,["5s","10s"]);
@@ -61,6 +69,17 @@ for(const [input,id] of [["Animate","slow-i2v"],["Reference","r2v"]]) test(input
 for(const change of [{duration:"30s"},{shape:"1:1"},{resolution:"4k"},{prompt:"q".repeat(2501)}])
  test("Unsupported "+Object.keys(change)[0]+" blocked",()=>assert.equal(pick(change).length,0));
 const offers=pick({}).map(x=>({...x,price:x.quote.resolution==="1080p"?2:1}));
+test("Advice checks one matching 5s quote or searches shorter-only models when nothing fits",()=>{
+ const settings={...defaults,prompt:"City",duration:"10s",shape:"9:16"};
+ const best={...candidates(models,settings)[0],price:2};
+ const pool=[...models,...videoModels([raw("short-t2v",{constraints:{durations:["4s"]}})])];
+ const [only,...extra]=shorterQuotes(pool,settings,best,true);
+ assert.deepEqual(only.quote,{...best.quote,duration:"5s"});
+ assert.equal(extra.length,0);
+ const options=[...shorterQuotes(pool,settings,best,false)];
+ assert.equal(options[0].quote.model,"short-t2v");
+ assert.ok(options.every(item=>parseInt(item.quote.duration)<10 && !("prompt" in item.quote)));
+});
 test("Quality and price preferences",()=>{
  const cap={enabled:false,maxUsd:0};
  assert.equal(rank(offers,"Best Quality",cap)[0].price,2);
