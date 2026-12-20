@@ -1,11 +1,12 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 
-const openers = new WeakMap<HTMLDialogElement, HTMLElement>();
+const openers = new WeakMap<HTMLDialogElement, { opener: HTMLElement; previous: Element | null }>();
 
 export function openPopup(dialog: HTMLDialogElement | null, trigger?: HTMLElement) {
   if (!dialog || dialog.open) return;
-  const opener = trigger ?? document.activeElement;
-  if (opener instanceof HTMLElement) openers.set(dialog, opener);
+  const previous = document.activeElement;
+  const opener = trigger ?? previous;
+  if (opener instanceof HTMLElement) openers.set(dialog, { opener, previous });
   dialog.showModal();
   dialog.querySelector<HTMLElement>("[data-popup-focus]")?.focus({ preventScroll: true });
 }
@@ -56,8 +57,14 @@ export function Popup({ panel, id, label, className = "", onDismiss, onClose, ch
         const dialog = event.currentTarget;
         if (event.target !== dialog || dialog.open) return;
         onClose?.();
-        openers.get(dialog)?.focus({ preventScroll: true });
+        const saved = openers.get(dialog);
         openers.delete(dialog);
+        // Chrome fires close on the next animation frame, so focus may already
+        // have moved on, for example into the message box. Leave it there.
+        const focused = document.activeElement;
+        if (saved && (!focused || focused === document.body || focused === saved.previous)) {
+          saved.opener.focus({ preventScroll: true });
+        }
       }}
     >
       <div className="popup-surface">
