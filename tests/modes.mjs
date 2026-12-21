@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 const html = readFileSync("dist-browser/index.html", "utf8");
 assert.match(html, /content="default-src 'self';/);
 assert.match(html, /script-src 'self' https:\/\/static\.cloudflareinsights\.com/);
-assert.match(html, /connect-src https:\/\/api\.venice\.ai https:\/\/cloudflareinsights\.com;/);
+assert.match(html, /connect-src 'self' https:\/\/api\.venice\.ai https:\/\/cloudflareinsights\.com;/);
 assert.match(html, /media-src blob:;/);
 assert.match(html, /manifest-src 'self';/);
 assert.match(html, /<title>Vesta: A Private, Open Source App for Venice AI<\/title>/);
@@ -15,7 +15,7 @@ if (existsSync("dist/index.html")) assert.doesNotMatch(readFileSync("dist/index.
 assert.doesNotMatch(readFileSync("src-tauri/tauri.conf.json", "utf8"), /cloudflareinsights/);
 const json = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]);
 assert.equal(json["@graph"][0].name, "Vesta");
-assert.equal(json["@graph"][1].mainEntity.length, 14);
+assert.equal(json["@graph"][1].mainEntity.length, 15);
 assert.match(readFileSync("dist-browser/robots.txt", "utf8"), /https:\/\/vesta\.theblockchaingods\.com\/sitemap\.xml/);
 assert.match(readFileSync("dist-browser/sitemap.xml", "utf8"), /<loc>https:\/\/vesta\.theblockchaingods\.com\/<\/loc>/);
 for (const folder of ["dist-browser", "dist", "dist-desktop"].filter(folder => existsSync(folder + "/index.html"))) {

@@ -4,7 +4,7 @@ import { readStream, type ReplyStream } from "./lib/streamParser";
 import { standalone } from "./config/mode";
 import { status } from "./services/credentials";
 import * as venice from "./services/venice";
-import { messageFromErrorPayload } from "./lib/errors";
+import { errorFromPayload } from "./lib/errors";
 import type { ModelsResponse } from "./types";
 
 export async function fetchModels(): Promise<ModelsResponse> {
@@ -12,12 +12,12 @@ export async function fetchModels(): Promise<ModelsResponse> {
   const res = await fetch("/api/models");
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(messageFromErrorPayload(res.status, data));
+    throw errorFromPayload(res.status, data);
   }
   return data as ModelsResponse;
 }
 
-export async function fetchHealth(): Promise<{ ok: boolean; hasKey: boolean; remembered?: boolean }> {
+export async function fetchHealth(): Promise<{ ok: boolean; hasKey: boolean; remembered?: boolean; analytics?: boolean }> {
   if (standalone) {
     const [hasKey, remembered] = await status();
     return { ok: true, hasKey, remembered };
@@ -37,7 +37,7 @@ export async function streamChat(request: ChatRequest, signal: AbortSignal, upda
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     if (isPlanError(data)) throw new PlanError();
-    throw new Error(messageFromErrorPayload(res.status, data));
+    throw errorFromPayload(res.status, data);
   }
   if (!res.body) throw new Error("Venice did not send a reply.");
   return readStream(res.body, update);

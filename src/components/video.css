@@ -79,6 +79,10 @@
 .money input {min-height:36px !important;padding-block:.4rem !important}
 
 .frame-panel,.frame-total {display:grid;gap:.65rem;min-width:0}
+.frame-option {display:grid;gap:.65rem;min-width:0}
+.frame-option .enhance {flex-wrap:wrap}
+.frame-panel > label {font-weight:560;font-size:.92rem}
+.frame-panel textarea {min-height:5.5rem}
 .frame-panel img {width:100%;max-height:20rem;object-fit:contain;border-radius:var(--radius)}
 .frame-panel p,.frame-total p {margin:0;overflow-wrap:anywhere}
 .frame-total {gap:.25rem;margin-bottom:1rem}

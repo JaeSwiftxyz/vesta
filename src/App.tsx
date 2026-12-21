@@ -29,6 +29,7 @@ import { contextForTurn, filesForMessage, forgetFiles } from "./lib/fileContext"
 import { ceilingWarning, estimateInputCostUsd, estimateRequestCostUsd, estimateRequestPromptTokens, formatInputEstimate } from "./lib/priceCeiling";
 import { formatBalanceAmount } from "./lib/pricing";
 import { AUTO_MODEL_ID, chooseAutoModel, isAutoSentinelSafe } from "./lib/autoRouter";
+import { startAnalytics, track, trackError, trackKeySaved, trackKeyValid, trackToggle } from "./lib/analytics";
 import type { AutoIntent, ChatMessage, ChatSession, PriceCeilingSettings, ReplyUsage, VeniceModel } from "./types";
 
 const VideoWorkspace = lazy(() => import("./components/VideoWorkspace"));
@@ -99,6 +100,7 @@ export default function App() {
 
   function updateEnterSends(next: boolean) {
     setEnterSends(next);
+    trackToggle("enter_sends", next);
     try {
       localStorage.setItem(ENTER_SENDS_KEY, String(next));
     } catch { /* The choice still applies for this session. */ }
@@ -195,11 +197,13 @@ export default function App() {
   async function save(value: string | null, remember: boolean) {
     try {
       await changeCredential(value, remember);
+      if (value !== null) trackKeySaved(remember);
       setCredentialError(false);
       if (pendingDraft.current) pendingDraft.current.confirmed = value !== null;
       resetAccount();
       return true;
     } catch {
+      trackError("key_storage", null, "storage");
       if (pendingDraft.current) pendingDraft.current.confirmed = false;
       resetAccount();
       setCredentialError(true);
@@ -248,6 +252,7 @@ export default function App() {
         if (cancelled) return;
         setHasKey(health.hasKey);
         setRemembered(!!health.remembered);
+        startAnalytics({ hasKey: health.hasKey, remembered: !!health.remembered, helperAllows: health.analytics });
         if (!health.hasKey) {
           if (standalone) return;
           setBootError(
@@ -258,10 +263,12 @@ export default function App() {
         const data = await fetchModels();
         if (cancelled) return;
         setModels(data.models);
+        trackKeyValid();
         if (!isAutoSentinelSafe(data.models)) setError("Auto is unavailable because a model uses that name. Choose a specific model.");
         setBootError(null);
       } catch (err) {
         if (cancelled) return;
+        trackError("models", err);
         setHasKey((current) => current ?? false);
         setBootError(err instanceof Error ? err.message : "Could not load models.");
       }
@@ -333,7 +340,7 @@ export default function App() {
     return { ...request, auto: !manualId, candidates: route.candidates, refusalCandidates: route.refusalCandidates };
   }
 
-  function sendMessage(text: string, newImages: string[], newFiles: AttachedFile[], opener?: HTMLElement) {
+  function sendMessage(text: string, newImages: string[], newFiles: AttachedFile[], opener?: HTMLElement, route: "send" | "follow_up" = "send") {
     if (!activeChat) return false;
     if (standalone && !hasKey) {
       pendingDraft.current = { chatId: activeChat.id, confirmed: false };
@@ -351,6 +358,7 @@ export default function App() {
     maybeAutoTitle(text);
     void send({
       ...plan,
+      route,
       history: activeChat.messages,
       userText: text,
       images: newImages,
@@ -482,7 +490,11 @@ export default function App() {
                   className="btn btn-ghost"
                   aria-label="Save chat as Markdown"
                   disabled={!activeChat?.messages.length}
-                  onClick={() => activeChat && downloadChatMarkdown(activeChat)}
+                  onClick={() => {
+                    if (!activeChat) return;
+                    downloadChatMarkdown(activeChat);
+                    track("export_chat");
+                  }}
                 >
                   Save chat
                 </button>
@@ -546,7 +558,7 @@ export default function App() {
           )}
           <ChatWindow key={activeChat?.id}
             thoughts={thoughts}
-            onFollowUp={hasKey && ready && !error && !draft && !images.length && !files.length ? text => sendMessage(text, [], []) : undefined}
+            onFollowUp={hasKey && ready && !error && !draft && !images.length && !files.length ? text => sendMessage(text, [], [], undefined, "follow_up") : undefined}
             messages={activeChat?.messages || []}
             empty={needsKey ? <GetStarted openSettings={onSettingsClick} openSafety={openSafety} /> : undefined}
             streaming={streaming}

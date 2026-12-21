@@ -11,6 +11,11 @@ const fields = {
   download: ["queue_id","model","download_url"],
   revoke: ["queue_id","model","download_url"],
 };
+// Venice reports what was wrong as a string or as an error object. Cap the length here too.
+function detail(data) {
+  const text = [data?.message, data?.error, data?.error?.message].find(v => typeof v === "string" && v.trim());
+  return text ? text.slice(0, 500) : undefined;
+}
 export function registerVideo(app,getKey,origins,send=fetch) {
   const issued = new Map();
   async function route(req,res) {
@@ -58,7 +63,9 @@ export function registerVideo(app,getKey,origins,send=fetch) {
         if(retry) res.set("Retry-After",retry);
         return res.status(response.status>=400 ? response.status : 502).json({
           credits_refunded:data?.credits_refunded ?? data?.error?.credits_refunded,
-          retryable:data?.retryable ?? data?.error?.retryable
+          retryable:data?.retryable ?? data?.error?.retryable,
+          // Only a bad request carries a message. The client sanitizes it before display.
+          ...((response.status===400 || response.status===422) && {message:detail(data)})
         });
       }
       if(action==="queue" && data.queue_id && typeof data.download_url==="string" &&

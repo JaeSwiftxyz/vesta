@@ -4,6 +4,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { support } from "../config/support";
 import { repo } from "../config/mode";
 import { openPopup, Popup } from "./Popup";
+import { track } from "../lib/analytics";
 
 export function Support() {
   const [open, setOpen] = useState(false);
@@ -88,6 +89,7 @@ function Wallet({ coin, expanded, onToggle }: {
   async function copy() {
     try {
       await navigator.clipboard.writeText(address);
+      track("click", { to: "tip_crypto" });
       setStatus("Copied");
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setStatus("Copy"), 1600);

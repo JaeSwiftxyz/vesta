@@ -3,6 +3,7 @@ import { AUTO_MODEL_ID, isAutoSentinelSafe } from "../lib/autoRouter";
 import { modelDetails } from "../lib/modelLabel";
 import type { VeniceModel } from "../types";
 import { InfoTip } from "./InfoTip";
+import { modelLabel, track } from "../lib/analytics";
 
 const filters = ["All", "Private", "Uncensored", "Vision"];
 
@@ -34,6 +35,7 @@ export function ModelSelect({ models, value, onChange, disabled }: {
   function select(id: string) {
     close();
     onChange(id);
+    track("model_pick", { where: "chat", model: id === AUTO_MODEL_ID ? "auto" : modelLabel(id, models) });
   }
 
   return <div className="pill model-pill">

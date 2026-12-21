@@ -9,6 +9,8 @@ import { runChatAttempts } from "../lib/refusalFallback";
 import type { WebMode } from "../types";
 import { useRef, useState } from "react";
 import { streamChat } from "../api";
+import { modelLabel, track, trackError, trackFirstUse } from "../lib/analytics";
+import { fileCategory } from "../../analytics/schema.js";
 import { replyCostUsd } from "../lib/pricing";
 import type { ReplyStream } from "../lib/streamParser";
 import type { ChatMessage, ReplyUsage, VeniceModel } from "../types";
@@ -48,6 +50,7 @@ function toApiMessages(systemPrompt: string, messages: ChatMessage[], requestTex
 }
 
 type Options = {
+  route?: "send" | "retry" | "follow_up";
   candidates: string[];
   refusalCandidates: RefusalCandidate[];
   ceiling?: number;
@@ -67,6 +70,18 @@ type Options = {
 
 // Never attach this to ChatMessage. Chat messages are saved, exported and sent to Venice.
 export type Thought = { text: string; seconds?: number };
+type Outcome = "ok" | "error" | "stopped" | "empty" | "no_model";
+
+function reportReply(options: Options, outcome: Outcome, model: string, fallback: boolean) {
+  const last = options.history[options.history.length - 1];
+  track("chat_reply", {
+    route: options.route ?? "send", auto: options.auto, outcome, web: options.web, deep: options.deep, fallback,
+    images: !!last?.images?.length, docs: !!last?.attachments?.length,
+    csv: !!last?.attachments?.some(file => fileCategory(file.name) === "csv"),
+    model: modelLabel(model, options.models),
+  });
+  if (outcome === "ok") trackFirstUse("chat");
+}
 
 export function useStreamChat() {
   const [streaming, setStreaming] = useState(false);
@@ -98,6 +113,9 @@ export function useStreamChat() {
       setThoughts(previous => ({ ...previous, [id]: value }));
     }
     let received = false;
+    let outcome: Outcome = "ok";
+    let attempted = "";
+    let fallback = false;
     let totalUsage: ReplyUsage | undefined;
     function recordAttempt(result: ReplyStream, model: string) {
       const served = options.models.find(m => m.id === (result.model || model));
@@ -116,6 +134,8 @@ export function useStreamChat() {
     try {
       const result = await runChatAttempts({ ...options, shown, signal: controller.signal }, async (model, note, publish) => {
         received = false;
+        attempted = model;
+        fallback ||= !!note.refusalRetried;
         if (thought) {
           thought = "";
           started = seconds = undefined;
@@ -162,17 +182,24 @@ export function useStreamChat() {
         }
       });
       if (!result) {
+        outcome = "no_model";
+        trackError("chat", null, "plan_required");
         setError("Auto could not find another suitable model included in your Venice plan. Try a different model or change your settings.");
         options.onMessages(shown);
       } else if (!result.content) {
+        outcome = "empty";
         if (!thought) options.onMessages(shown);
         setError("Venice did not return a final answer. Try again.");
-      }
+      } else attempted = result.model || attempted;
     } catch (err) {
       if (!received) options.onMessages(shown);
-      if (!controller.signal.aborted && (err as Error).name !== "AbortError")
+      outcome = controller.signal.aborted || (err as Error).name === "AbortError" ? "stopped" : "error";
+      if (outcome === "error") {
+        trackError("chat", err, err instanceof PlanError ? "plan_required" : undefined);
         setError(err instanceof Error ? err.message : "The reply was interrupted. You can try again.");
+      }
     } finally {
+      reportReply(options, outcome, attempted, fallback);
       if (totalUsage) options.onUsage(totalUsage);
       publishThought(true);
       setStreaming(false);
@@ -193,7 +220,7 @@ export function useStreamChat() {
   }
 
   function retry(options: Options & { shown: ChatMessage[] }) {
-    return complete(options, options.shown);
+    return complete({ ...options, route: "retry" }, options.shown);
   }
 
   return { streaming, error, setError, send, retry, stop, thoughts };

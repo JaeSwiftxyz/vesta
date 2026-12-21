@@ -174,15 +174,19 @@ export function intent(s: Settings) {
 
 export function candidates(models: Model[], s: Settings) {
   const i = intent(s);
+  const animate = s.input === "Animate" && !!s.image;
   return models.flatMap(m => {
     if ((s.manual && s.manual !== m.id) || !m.inputs.includes(s.input as Input) || !m.durations.length ||
       (s.input !== "Text" && !s.image) || [...s.prompt].length > m.limit ||
       (i.duration && !m.durations.includes(i.duration)) ||
       (i.resolution && !modelResolution(m, i.resolution)) ||
-      (i.shape && m.shapes.length && !m.shapes.includes(i.shape)) ||
+      (i.shape && !animate && m.shapes.length && !m.shapes.includes(i.shape)) ||
       (i.strict && i.audio && !m.audio && !m.fixedAudio) || (i.strict && !i.audio && m.fixedAudio)) return [];
     const duration = i.duration || (m.durations.includes("5s") ? "5s" : m.durations[0]);
-    const shape = i.shape || (m.shapes.includes("16:9") ? "16:9" : m.shapes[0]);
+    // Image to video models read the shape from the image and reject
+    // aspect_ratio. Shape only applies to text to video and to the starting
+    // frame image, which is generated separately.
+    const shape = animate ? "" : i.shape || (m.shapes.includes("16:9") ? "16:9" : m.shapes[0]);
     // Auto prefers sound when the model lets the request turn it on.
     const audio = m.audio ? i.audio ?? true : undefined;
     const sound = audio === true || m.fixedAudio;

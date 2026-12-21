@@ -31,3 +31,21 @@ test("Refunds and terminal flags end retries",()=>{
  assert.equal(new VideoError(429,{retryAfter:"3"}).delay,3000);
  assert.match(new VideoError(500,{credits_refunded:false}).message,/not refunded/);
 });
+test("HTTP 400 and 422 surface a short sanitized Venice message",()=>{
+ for(const status of [400,422]){
+   const plain=new VideoError(status,{error:"aspect_ratio is not supported for this model"});
+   assert.equal(plain.message,"Venice could not use these settings. Venice said: aspect_ratio is not supported for this model.");
+   assert.equal(plain.status,status);
+   assert.match(new VideoError(status,{error:{message:"Duration must be 5s or 10s."}}).message,/Venice said: Duration must be 5s or 10s\.$/);
+   assert.match(new VideoError(status,{message:"Bad input",credits_refunded:true}).message,/Venice said: Bad input\. Credits were refunded\.$/);
+ }
+ assert.equal(new VideoError(422,{}).message,"Venice could not use these settings.");
+ assert.equal(new VideoError(400,{error:{code:"x"}}).message,"Venice could not use these settings.");
+});
+test("Venice messages are cleaned, shortened and limited to 400 and 422",()=>{
+ const dirty=new VideoError(400,{error:"<b>Bad</b>\u2014input\n see https://example.com/x?key=1 Bearer abc123 "+"A".repeat(60)+" data:image/png;base64,AAAA"});
+ assert.equal(dirty.message,"Venice could not use these settings. Venice said: Bad-input see.");
+ const long=new VideoError(422,{error:"word ".repeat(80)}).message;
+ assert.ok(long.length<220);assert.match(long,/\.\.\.$/);
+ for(const status of [401,402,413,429,500,503]) assert.doesNotMatch(new VideoError(status,{error:"secret detail"}).message,/secret detail/);
+});

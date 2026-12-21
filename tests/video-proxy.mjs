@@ -43,3 +43,19 @@ test("Loopback proxy streams binary and never authenticates the signed URL",asyn
  assert.deepEqual(calls.map(c=>c.opts.method),["POST","GET","DELETE"]);
  for(const call of calls.slice(1)) assert.deepEqual(call.opts.headers,{});
 });
+test("Proxy forwards a short message only for rejected requests",async t=>{
+ const app=express();app.use(express.json());
+ registerVideo(app,()=>"dummy",[],async path=>path.endsWith("/queue")
+   ? Response.json({error:{message:"aspect_ratio is not supported"},credits_refunded:false},{status:422})
+   : Response.json({error:"internal detail"},{status:500}));
+ const server=app.listen(0,"127.0.0.1");t.after(()=>server.close());
+ await new Promise(r=>server.once("listening",r));
+ const post=(action,data)=>fetch("http://127.0.0.1:"+server.address().port+"/api/video/"+action,{method:"POST",headers:{"content-type":"application/json"},
+   body:JSON.stringify({model:"fixture",...data})});
+ const rejected=await post("queue",{prompt:"city",duration:"5s"});
+ assert.equal(rejected.status,422);
+ assert.deepEqual(await rejected.json(),{credits_refunded:false,message:"aspect_ratio is not supported"});
+ const failed=await post("retrieve",{queue_id:"q",delete_media_on_completion:false});
+ assert.equal(failed.status,500);
+ assert.equal("message" in await failed.json(),false);
+});

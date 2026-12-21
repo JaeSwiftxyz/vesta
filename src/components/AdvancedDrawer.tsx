@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { enabledLimit, limitPrompt, validLimit } from "../lib/priceCeiling.js";
 import { InfoTip } from "./InfoTip";
+import { trackToggle } from "../lib/analytics";
 import type { AutoIntent, PriceCeilingSettings } from "../types";
 
 const managed = "Managed automatically in Auto mode. Pick a specific model to tune this manually.";
@@ -26,12 +27,18 @@ export function AdvancedDrawer({ auto, intent, change, ceiling, setCeiling, temp
     {auto && <div className="privacy-settings">
       <div className="setting">
         <label><input type="checkbox" checked={!!intent.privateOnly}
-          onChange={e => change({ ...intent, privateOnly: e.target.checked })} /> Private only</label>
+          onChange={e => {
+            change({ ...intent, privateOnly: e.target.checked });
+            trackToggle("private_only", e.target.checked);
+          }} /> Private only</label>
         <InfoTip label="Private only" text="Limit Auto to Venice's Private hosting tier with zero data retention. Leave off to also use Venice's anonymized models (identity stripped). Turn Web off to avoid web lookups." />
       </div>
       <div className="setting">
         <label><input type="checkbox" checked={intent.uncensoredOnly !== false}
-          onChange={e => change({ ...intent, uncensoredOnly: e.target.checked })} /> Uncensored only</label>
+          onChange={e => {
+            change({ ...intent, uncensoredOnly: e.target.checked });
+            trackToggle("uncensored_only", e.target.checked);
+          }} /> Uncensored only</label>
         <InfoTip label="Uncensored only" text="Limit Auto to Venice's uncensored and abliterated models to avoid content refusals. Turn off to also allow mainstream models." />
       </div>
     </div>}
@@ -41,6 +48,7 @@ export function AdvancedDrawer({ auto, intent, change, ceiling, setCeiling, temp
           const enabled = e.target.checked;
           focusLimit.current = enabled;
           setCeiling({ enabled, maxUsd: enabled ? enabledLimit(ceiling.maxUsd) : ceiling.maxUsd });
+          trackToggle("price_ceiling", enabled);
         }} /> Price ceiling</label>
       <InfoTip label="Price ceiling" text="Stop a message from sending if its estimated cost is higher than your limit. Your final Venice charge may be different." />
     </div>

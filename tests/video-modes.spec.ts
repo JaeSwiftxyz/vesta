@@ -69,7 +69,9 @@ const setup=async(page:Page,mode="browser",scenario="")=>{
      case "quote":
        if(scenario==="ceiling" && body.model==="premium-t2v")return ok({quote:body.duration==="5s"?0.35:1.2});
        return ok({quote:scenario==="changed" && count>1?2:0.45});
-     case "queue":return ok({queue_id:"q",model:body.model,...(scenario==="link" && {download_url:link})});
+     case "queue":
+       if(scenario==="rejected")return route.fulfill({status:422,json:{error:{message:"aspect_ratio is not accepted here\u2014use image_url only"}}});
+       return ok({queue_id:"q",model:body.model,...(scenario==="link" && {download_url:link})});
      case "retrieve":
        if(scenario==="refunded")return route.fulfill({status:503,json:{retryable:false,credits_refunded:true}});
        if(scenario==="progress" && count===1)return ok({status:"PROCESSING",average_execution_time:5000,execution_duration:2000});
@@ -88,7 +90,7 @@ const setup=async(page:Page,mode="browser",scenario="")=>{
  await expect(button(page,"Video")).toBeVisible();
  expect(calls).toHaveLength(0);
  await button(page,"Video").click();
- await page.getByLabel("Describe your video").fill("City at sunset");
+ await page.getByLabel("Video prompt").fill("City at sunset");
  await expect(button(page,"Prepare video")).toBeEnabled();
  await page.getByLabel("Enhance prompt",{exact:true}).uncheck();
  return calls;
@@ -96,10 +98,11 @@ const setup=async(page:Page,mode="browser",scenario="")=>{
 for(const mode of ["browser","local","desktop"])test(mode+" confirms each frame before buying and quotes the full clip",async({page})=>{
  const calls=await setup(page,mode);
  const actions=async()=>mode==="desktop" ? page.evaluate(()=>(window as any).calls) : calls.map(c=>c.action);
- const prompt='  Vertical city\nA sign says "OPEN"  ';
- await page.getByLabel("Describe your video").fill(prompt);
- await page.getByLabel("Enhance prompt",{exact:true}).check();
- await button(page,"Make starting frame ($0.01)").click();
+ const still='  Vertical city\nA sign says "OPEN"  ';
+ const prompt="Slow push in toward the sign";
+ await page.getByLabel("Video prompt").fill(prompt);
+ await page.getByLabel("Create a starting frame image first").check();
+ await page.getByLabel("Starting frame prompt").fill(still);
  await expect(page.getByText("One starting frame with Turbo at 9:16 costs $0.01 USD.")).toBeVisible();
  const buy=button(page,"Generate starting frame for $0.01");
  await expect(buy).toBeEnabled();
@@ -115,16 +118,22 @@ for(const mode of ["browser","local","desktop"])test(mode+" confirms each frame 
  await button(page,"Use as starting frame").click();
  await expect(button(page,"Animate")).toHaveAttribute("aria-pressed","true");
  await expect(page.getByAltText("Video input")).toHaveAttribute("src","data:image/png;base64,"+frame);
- await expect(page.getByLabel("Describe your video")).toHaveValue(prompt);
+ await expect(page.getByLabel("Video prompt")).toHaveValue(prompt);
+ await expect(page.getByLabel("Starting frame prompt")).toHaveValue(still);
+ expect(await actions()).toEqual(["models","image","image"]);
+ await button(page,"Prepare video").click();
  await expect(page.getByText("Starting frame(s) already spent: $0.02")).toBeVisible();
- await expect(page.getByText("This video generation quote: $0.45")).toBeVisible();
  await expect(page.getByText("Combined total for this clip: $0.47")).toBeVisible();
  expect(await actions()).toEqual(["models","image","image","quote"]);
  await button(page,"Generate video for $0.45").click();
  await expect(page.locator("video")).toBeVisible();
  const queued=mode==="desktop" ? await page.evaluate(()=>(window as any).queued) : calls.find(c=>c.action==="queue").body;
- expect(queued).toMatchObject({model:"animate-i2v",prompt,image_url:"data:image/png;base64,"+frame,aspect_ratio:"9:16"});
- if(mode!=="desktop")expect(calls[1].body).toMatchObject({model:"z-image-turbo",prompt,aspect_ratio:"9:16",return_binary:false});
+ expect(queued).toMatchObject({model:"animate-i2v",prompt,image_url:"data:image/png;base64,"+frame});
+ expect(queued).not.toHaveProperty("aspect_ratio");
+ if(mode!=="desktop"){
+   expect(calls[1].body).toMatchObject({model:"z-image-turbo",prompt:still,aspect_ratio:"9:16",return_binary:false});
+   for(const c of calls.filter(c=>["quote","queue"].includes(c.action))) expect(c.body).not.toHaveProperty("aspect_ratio");
+ }
  await expect(line(page,"All time")).toHaveText("$0.4700");
 });
 test("Manual frame prices, missing prices, discard and remaining ceiling",async({page})=>{
@@ -132,7 +141,8 @@ test("Manual frame prices, missing prices, discard and remaining ceiling",async(
  await button(page,"Manual").click();
  await page.locator(".video-work").getByLabel("Price ceiling",{exact:true}).check();
  await page.getByLabel("Maximum USD",{exact:true}).fill("0.03");
- await button(page,"Make starting frame ($0.01)").click();
+ await page.getByLabel("Create a starting frame image first").check();
+ await page.getByLabel("Starting frame prompt").fill("A quiet city street");
  const model=page.getByLabel("Image model",{exact:true});
  await model.selectOption({label:"Unknown (Estimated price unavailable)"});
  await expect(page.getByText(/Choose a model with a verified price/)).toBeVisible();
@@ -142,7 +152,7 @@ test("Manual frame prices, missing prices, discard and remaining ceiling",async(
  await expect(button(page,"Retry frame ($0.025)")).toBeDisabled();
  await expect(page.getByText(/exceeds your remaining price ceiling/)).toBeVisible();
  await button(page,"Discard frame").click();
- await expect(page.getByLabel("Describe your video")).toHaveValue("City at sunset");
+ await expect(page.getByLabel("Video prompt")).toHaveValue("City at sunset");
  await expect(page.getByAltText("Video input")).toHaveCount(0);
  expect(calls.map(c=>c.action)).toEqual(["models","image"]);
 });
@@ -228,14 +238,14 @@ for(const mode of ["browser","local","desktop"])test(mode+" enhances once and pr
  expect(bodies[0]).toMatchObject({model:"venice-uncensored-1-2",max_completion_tokens:2048,
    venice_parameters:{disable_thinking:true,strip_thinking_response:true,enable_web_search:"off"}});
  await button(page,"Use original").click();
- await expect(page.getByLabel("Describe your video")).toHaveValue("City at sunset");
+ await expect(page.getByLabel("Video prompt")).toHaveValue("City at sunset");
 });
 for(const [scenario,idea] of [["detailed","A kite drifts across the water. ".repeat(24)],["dialogue",'A sign says "OPEN"'],["length","City"]]){
  test("keeps the original for "+scenario,async({page})=>{
    const calls=await setup(page,"browser",scenario);
    const enhance=page.getByLabel("Enhance prompt",{exact:true});
    await enhance.check();
-   const prompt=page.getByLabel("Describe your video");
+   const prompt=page.getByLabel("Video prompt");
    await prompt.fill(idea);
    if(scenario==="detailed"){
      await expect(enhance).not.toBeChecked();
@@ -290,7 +300,7 @@ test("editable enhanced prompt never auto submits",async({page})=>{
  await page.getByLabel("Enhanced prompt").fill("Edited");
  await expect(button(page,"Generate video for $0.45")).toHaveCount(0);
  await button(page,"Use original").click();
- await expect(page.getByLabel("Describe your video")).toHaveValue("City at sunset");
+ await expect(page.getByLabel("Video prompt")).toHaveValue("City at sunset");
  expect(calls.filter(c=>c.action==="queue")).toHaveLength(0);
  expect(calls.find(c=>c.action==="completions").body.venice_parameters.enable_web_search).toBe("off");
 });
@@ -375,7 +385,7 @@ test("clearing history requires confirmation and replay releases the previous UR
   await setup(page);
   await generate(page);
   await button(page, "Create another").click();
-  await page.getByLabel("Describe your video").fill("Mountain");
+  await page.getByLabel("Video prompt").fill("Mountain");
   await page.getByLabel("Enhance prompt", {exact:true}).uncheck();
   await generate(page);
   await expect(button(page, "Replay")).toHaveCount(2);
@@ -410,4 +420,103 @@ test("blocked video storage leaves the generated MP4 downloadable", async ({page
   const saved = page.waitForEvent("download");
   await page.getByText("Download MP4").click();
   expect(readFileSync(await (await saved).path())).toEqual(bytes);
+});
+
+const noDashes=/^[^\u2013\u2014\p{Extended_Pictographic}]*$/u;
+test("Starting frame option is off by default and explains itself in a popup",async({page})=>{
+ await setup(page);
+ const option=page.getByLabel("Create a starting frame image first");
+ await expect(option).not.toBeChecked();
+ await expect(page.getByLabel("Starting frame prompt")).toHaveCount(0);
+ await expect(page.getByRole("button",{name:/Generate starting frame/})).toHaveCount(0);
+ const info=page.getByRole("button",{name:"About starting frames",exact:true});
+ await info.click();
+ const popup=page.getByRole("dialog",{name:"About starting frames"});
+ await expect(popup).toBeVisible();
+ const text=await popup.innerText();
+ for(const part of ["What it is for","Why it helps","How to use it","preview the exact characters, lighting and framing before you pay for video generation",
+   "lock onto the look, lighting and subjects","Starting frame prompt box","Click Generate starting frame","camera movement and action in the Video prompt box"])
+   expect(text).toContain(part);
+ expect(text).toMatch(noDashes);
+ await page.keyboard.press("Escape");
+ await expect(popup).toBeHidden();
+ await expect(info).toBeFocused();
+ await option.check();
+ await expect(page.getByLabel("Starting frame prompt")).toBeVisible();
+ await expect(page.getByRole("button",{name:/^Generate starting frame/})).toBeDisabled();
+ for(const copy of await page.locator(".frame-option").allInnerTexts()) expect(copy).toMatch(noDashes);
+});
+test("Starting frame prompt is separate from the video prompt",async({page})=>{
+ const calls=await setup(page);
+ const video=page.getByLabel("Video prompt");
+ await page.getByLabel("Create a starting frame image first").check();
+ const still=page.getByLabel("Starting frame prompt");
+ await expect(still).toHaveValue("");
+ await still.fill("A red kite on a beach");
+ await expect(video).toHaveValue("City at sunset");
+ await video.fill("Camera glides upward");
+ await expect(still).toHaveValue("A red kite on a beach");
+ await page.getByLabel("Create a starting frame image first").uncheck();
+ await expect(still).toHaveCount(0);
+ await page.getByLabel("Create a starting frame image first").check();
+ await expect(still).toHaveValue("A red kite on a beach");
+ await page.getByRole("button",{name:/^Generate starting frame/}).click();
+ await expect(page.getByAltText("Starting frame preview")).toBeVisible();
+ expect(calls.find(c=>c.action==="image").body.prompt).toBe("A red kite on a beach");
+ await expect(video).toHaveValue("Camera glides upward");
+ await expect(button(page,"Prepare video")).toBeDisabled();
+ await button(page,"Use as starting frame").click();
+ await expect(button(page,"Prepare video")).toBeEnabled();
+ await expect(video).toHaveValue("Camera glides upward");
+ await expect(page.getByLabel("Create a starting frame image first")).toBeChecked();
+});
+test("Prepare waits until a checked starting frame is chosen",async({page})=>{
+ await setup(page);
+ await page.getByLabel("Create a starting frame image first").check();
+ await expect(button(page,"Prepare video")).toBeDisabled();
+ await page.getByLabel("Create a starting frame image first").uncheck();
+ await expect(button(page,"Prepare video")).toBeEnabled();
+});
+test("An uploaded image turns the frame option off and keeps working",async({page})=>{
+ const calls=await setup(page);
+ await page.getByLabel("Create a starting frame image first").check();
+ await page.locator(".video-drop input").setInputFiles({name:"frame.png",mimeType:"image/png",buffer:Buffer.from("a")});
+ await button(page,"Remove image").waitFor();
+ const option=page.getByLabel("Create a starting frame image first");
+ await expect(option).not.toBeChecked();
+ await expect(option).toBeDisabled();
+ await expect(page.getByLabel("Starting frame prompt")).toHaveCount(0);
+ await button(page,"Remove image").click();
+ await expect(option).toBeEnabled();
+ expect(calls.some(c=>c.action==="image")).toBe(false);
+});
+test("16:9 with a starting image never sends aspect_ratio to the video",async({page})=>{
+ const calls=await setup(page);
+ await page.locator(".video-work").getByLabel("Shape",{exact:true}).selectOption("16:9");
+ await page.getByLabel("Create a starting frame image first").check();
+ await page.getByLabel("Starting frame prompt").fill("A harbor at dawn");
+ await page.getByRole("button",{name:/^Generate starting frame/}).click();
+ await button(page,"Use as starting frame").click();
+ await generate(page);
+ await expect(page.locator("video")).toBeVisible();
+ expect(calls.find(c=>c.action==="image").body).toMatchObject({prompt:"A harbor at dawn",aspect_ratio:"16:9"});
+ for(const c of calls.filter(c=>["quote","queue"].includes(c.action))) expect(c.body).not.toHaveProperty("aspect_ratio");
+ expect(calls.find(c=>c.action==="queue").body).toMatchObject({model:"animate-i2v",prompt:"City at sunset"});
+});
+test("16:9 with an uploaded image is accepted and keeps Shape out of the request",async({page})=>{
+ const calls=await setup(page);
+ await page.locator(".video-work").getByLabel("Shape",{exact:true}).selectOption("16:9");
+ await page.locator(".video-drop input").setInputFiles({name:"frame.png",mimeType:"image/png",buffer:Buffer.from("a")});
+ await button(page,"Remove image").waitFor();
+ await generate(page);
+ await expect(page.locator("video")).toBeVisible();
+ for(const c of calls.filter(c=>["quote","queue"].includes(c.action))) expect(c.body).not.toHaveProperty("aspect_ratio");
+});
+test("A rejected video request shows a short sanitized reason from Venice",async({page})=>{
+ await setup(page,"browser","rejected");
+ await page.locator(".video-drop input").setInputFiles({name:"frame.png",mimeType:"image/png",buffer:Buffer.from("a")});
+ await button(page,"Remove image").waitFor();
+ await generate(page);
+ await expect(page.getByRole("alert").filter({hasText:"Venice could not use these settings."})).toHaveText(
+   "Venice could not use these settings. Venice said: aspect_ratio is not accepted here-use image_url only.");
 });

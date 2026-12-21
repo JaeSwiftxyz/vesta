@@ -94,9 +94,20 @@ async fn request(
             .and_then(|v| v.to_str().ok())
             .map(String::from);
         let data = response.json::<Value>().await.unwrap_or_default();
-        return Err(json!({"status":status.as_u16(),"retryAfter":retry,
+        let mut body = json!({"status":status.as_u16(),"retryAfter":retry,
             "retryable":data.get("retryable").or_else(||data.pointer("/error/retryable")),
-            "credits_refunded":data.get("credits_refunded").or_else(||data.pointer("/error/credits_refunded"))}));
+            "credits_refunded":data.get("credits_refunded").or_else(||data.pointer("/error/credits_refunded"))});
+        // A rejected request explains itself. The app sanitizes it before display.
+        if matches!(status.as_u16(), 400 | 422) {
+            let text = [data.get("message"), data.get("error"), data.pointer("/error/message")]
+                .into_iter()
+                .flatten()
+                .find_map(|v| v.as_str());
+            if let Some(text) = text {
+                body["message"] = json!(text.chars().take(500).collect::<String>());
+            }
+        }
+        return Err(body);
     }
     if action == "revoke" {
         return Ok(json!({}));

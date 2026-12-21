@@ -1,3 +1,4 @@
+import { ENDPOINT, cleanBatch } from "../analytics/schema.js";
 import { chatRequest } from "../src/lib/chatRequest.js";
 import { isPlanError } from "../src/lib/planErrors.js";
 import { registerVideo } from "./videoRoutes.js";
@@ -91,8 +92,26 @@ function redact(value) {
   return value.split(key).join("[redacted]");
 }
 
+function analyticsOn() {
+  return !["off", "0", "false", "no"].includes(String(process.env.VESTA_ANALYTICS ?? "").trim().toLowerCase());
+}
+
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, hasKey: Boolean(getApiKey()) });
+  res.json({ ok: true, hasKey: Boolean(getApiKey()), analytics: analyticsOn() });
+});
+
+// Anonymous usage counts. Only batches that pass the shared allowlist are forwarded.
+app.post("/api/track", (req, res) => {
+  res.status(204).end();
+  const batch = analyticsOn() ? cleanBatch(req.body, "local") : null;
+  if (!batch) return;
+  fetch(ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(batch),
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => {});
 });
 
 app.get("/api/models", async (_req, res) => {

@@ -6,6 +6,7 @@ import { videoHistory, maxHistoryBytes, type VideoRecord } from "../lib/videoHis
 import { cleanup, release, retrieve, videoRequest, type Job, type Media } from "../services/video";
 import { estimateRequestCostUsd, validLimit, limitPrompt } from "../lib/priceCeiling";
 import { isUncensored } from "../lib/modelPolicy.js";
+import { modelLabel, track, trackError, trackFirstUse } from "../lib/analytics";
 
 const instruction = "You prepare prompts for AI video models. If the idea is short, expand it into one clear shot description in this order: camera shot and movement, subject and action, setting and lighting, physical detail, mood and sound. If the idea is already detailed, only polish wording and add missing camera, lighting or sound detail. Never summarize, shorten, reorder or drop anything. Keep every named person, character, object, action, story beat, line of dialogue and on-screen text exactly as written and in the same order. Do not add new characters, dialogue or text. Use positive phrasing. Return only the prompt.";
 const appearance = " For any named real person in the idea, you may add a short factual description of their usual public appearance, such as hair, build and signature clothing. Keep the person's name.";
@@ -57,14 +58,18 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
   const [images,setImages]=useState<ImageModel[]>([]);
   const [imageId,setImageId]=useState("");
   const [frameOpen,setFrameOpen]=useState(false);
+  // The still image has its own prompt so it never overwrites the motion prompt.
+  const [framePrompt,setFramePrompt]=useState("");
   const [preview,setPreview]=useState<{url:string; shape:string}>();
   const [attached,setAttached]=useState(false);
   const [frames,setFrames]=useState(0);
   const [sessionFrames,setSessionFrames]=useState(0);
   const videoShapes=models.filter(m=>m.inputs.includes("Animate") && (!settings.manual || m.id===settings.manual))
     .flatMap(m=>m.shapes);
-  const shape=intent(settings).shape || (videoShapes.includes("16:9") ? "16:9" : videoShapes[0] || "16:9");
-  const fits=(m:ImageModel)=>[...settings.prompt].length<=m.limit && !!frameSize(m,shape);
+  const shape=intent({...settings,prompt:framePrompt,hint:""}).shape || intent(settings).shape ||
+    (videoShapes.includes("16:9") ? "16:9" : videoShapes[0] || "16:9");
+  const frameIdea=framePrompt.trim();
+  const fits=(m:ImageModel)=>[...framePrompt].length<=m.limit && !!frameSize(m,shape);
   const imageModel=images.find(m=>m.id===imageId) ?? images.find(fits) ?? images[0];
   const framePrice=imageModel?.price;
   const frameWarning=!images.length ? "No image models available. Refresh models to try again."
@@ -164,14 +169,16 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
   }
   useEffect(()=>()=>{running.current?.abort();running.current=null;release(media.current);},[]);
   useEffect(()=>{setOffers([]);},[capKey]);
-  async function run(label:string,work:(signal:AbortSignal)=>Promise<void>) {
+  async function run(label:string,work:(signal:AbortSignal)=>Promise<void>,area="video") {
     if(running.current) return;
     const controller=new AbortController();
     running.current=controller;
     setStage(label);setMessage("");
     try { await work(controller.signal); }
     catch(e) {
-      if(!controller.signal.aborted) setMessage(e instanceof VideoError ? e.message : "The request could not finish. Check your connection and try again.");
+      if(controller.signal.aborted) return;
+      trackError(area,e);
+      setMessage(e instanceof VideoError ? e.message : "The request could not finish. Check your connection and try again.");
     } finally { if(running.current===controller) stop(); }
   }
   const imageLoad=useRef<AbortController | null>(null);
@@ -197,7 +204,7 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
   },[active]);
 
   function generateFrame() {
-    if (!frameOpen || !idea || frameWarning || framePrice===undefined || job || running.current) return;
+    if (!frameOpen || !frameIdea || frameWarning || framePrice===undefined || job || running.current) return;
     if (Date.now()-loaded.current>900000) {
       void discover();
       setMessage("Prices are being refreshed. Review the frame price before generating.");
@@ -205,39 +212,52 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
     }
     const size=frameSize(imageModel,shape);
     if (!size) return;
+    const model=modelLabel(imageModel.id,images);
     return run("Generating starting frame",async signal=>{
       let data;
       try {
-        data=await videoRequest("image",{model:imageModel.id,prompt:settings.prompt,...size,
+        data=await videoRequest("image",{model:imageModel.id,prompt:framePrompt,...size,
           format:"png",return_binary:false},signal);
         signal.throwIfAborted();
       } catch (error) {
+        if (!signal.aborted) track("frame_made",{outcome:"failed",model});
         if (error instanceof VideoError && error.status<500) throw error;
-        if (!signal.aborted) setMessage("Check your Venice account before trying again. The frame may have been charged.");
+        if (!signal.aborted) {
+          trackError("frame",error);
+          setMessage("Check your Venice account before trying again. The frame may have been charged.");
+        }
         return;
       }
       const encoded=data?.images?.[0];
       if (typeof encoded!=="string" || !/^[A-Za-z0-9+/]+=*$/.test(encoded)) {
+        track("frame_made",{outcome:"failed",model});
         setMessage("No usable frame was returned. Check your Venice account before trying again.");
         return;
       }
+      track("frame_made",{outcome:"ok",model});
       setFrames(n=>combinedUsd(n,framePrice));
       setSessionFrames(n=>combinedUsd(n,framePrice));
       frameSpent(framePrice);
       balance();
       setPreview({url:"data:image/png;base64,"+encoded,shape});
-    });
+    },"frame");
   }
 
   function attachFrame() {
-    if (!preview || !idea || running.current) return;
-    const next:Settings={...settings,image:preview.url,input:"Animate",shape:preview.shape};
-    setSettings(next);
+    if (!preview || running.current) return;
+    setSettings(prev=>({...prev,image:preview.url,input:"Animate",shape:preview.shape}));
+    setOffers([]);
     setAttached(true);
-    setFrameOpen(false);
     setPreview(undefined);
-    setEnhance(false);
-    return prepare(undefined,undefined,next);
+    setMessage("");
+    track("frame_used");
+  }
+  function discardFrame() { setPreview(undefined); }
+  function chooseFrame(on:boolean) {
+    // Turning the option off drops an unused preview but keeps an attached frame.
+    setOffers([]);setMessage("");
+    setFrameOpen(on);
+    if (!on) setPreview(undefined);
   }
 
   async function price(item:Offer["quote"],signal:AbortSignal) {
@@ -275,7 +295,9 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
     if(!idea || (!starting && blocked) || job) return;
     setOffers([]);
     const rewrite = !starting && !compare && !shorterDuration && needsEnhancement && textModel;
-    return run(rewrite ? "Enhancing prompt" : "Checking prices",async signal=>{
+    const mode = compare ? "compare" : shorterDuration ? "shorter" : starting ? "frame" : settings.manual ? "manual" : "auto";
+    const report = (outcome:string) => track("video_quote",{mode,input:(starting ?? settings).input.toLowerCase(),enhance:!!rewrite,outcome});
+    const quote = async (signal:AbortSignal)=>{
       let s=starting ?? settings;
       if (shorterDuration) {
         s={...settings,duration:shorterDuration};
@@ -292,8 +314,10 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
           const choice=data?.choices?.[0];
           const prompt=cleanRewrite(choice?.message?.content ?? "");
           if(choice?.finish_reason==="length" || !preservesPrompt(settings.prompt,prompt)) {
+            track("video_enhance",{outcome:"kept_original"});
             setEnhancement("rejected");
           } else {
+            track("video_enhance",{outcome:"ok"});
             setOriginal(original || settings.prompt);
             setEnhancement({model:rewrite.name});
             const requested=intent(settings);
@@ -302,10 +326,11 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
           }
         } catch {
           signal.throwIfAborted();
+          track("video_enhance",{outcome:"failed"});
           setMessage("Enhancement failed. Your original prompt is ready to review.");
         }
       }
-      if (!s.prompt.trim()) return;
+      if (!s.prompt.trim()) return report("none");
       const list=compare ? candidates(compare,{...s,manual:""}) : candidates(models,s);
       if(!list.length) {
         const pool=(compare || models).filter(m=>compare || !s.manual || m.id===s.manual);
@@ -316,7 +341,7 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
         else if(want.strict && !want.audio && inputs.every(m=>m.fixedAudio)) setMessage(s.manual ? "This model always adds sound. Set Sound to Auto or With Sound." : "Every compatible model adds sound. Set Sound to Auto or With Sound.");
         else if(inputs.every(m=>[...s.prompt].length>m.limit)) setMessage("Shorten your prompt to fit the model limit of "+Math.max(...inputs.map(m=>m.limit))+" characters.");
         else setMessage("No compatible model. Check the sound, duration, resolution and shape.");
-        return;
+        return report("none");
       }
       setStage("Checking live prices");
       const quotes:Offer[]=[];
@@ -337,7 +362,17 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
       if(!quotes.length) setMessage("No live price was available. Try again.");
       else if(!rank(quotes,s.quality,cap,frames).length) setMessage("The lowest verified price is "+usd(Math.min(...quotes.map(q=>q.price)))+(frames ? ". With "+usd(frames)+" spent on frames, this exceeds your price ceiling." : ". This exceeds your price ceiling."));
       else if(quotes.length<list.length) setMessage("Some prices were unavailable. Only verified prices are shown.");
-    });
+      report(!quotes.length ? "none" : !rank(quotes,s.quality,cap,frames).length ? "over_ceiling" : "ok");
+    };
+    return run(rewrite ? "Enhancing prompt" : "Checking prices",signal=>quote(signal).catch(error=>{
+      if(!signal.aborted) report("error");
+      throw error;
+    }));
+  }
+  const submittedMeta=useRef<{input:string; duration:string; resolution:string; sound:boolean}>(undefined);
+  function reportVideo(outcome:"completed"|"failed"|"timeout", model:string) {
+    track("video_done",{outcome,model:modelLabel(model,models),...submittedMeta.current});
+    if(outcome==="completed") trackFirstUse("video");
   }
   function bill(current:Job) {
     const amount=quoted.current.get(current.queue_id);
@@ -372,6 +407,7 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
               mimeType: blob.type, sizeBytes: blob.size, blob}});
           }
           bill(current);
+          reportVideo("completed",current.model);
           await finish(current,signal);return;
         }
         if(!result.pending) throw new Error();
@@ -380,9 +416,11 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
       } catch(e) {
         signal.throwIfAborted();
         if(e instanceof VideoError && !e.retry) {
+          reportVideo("failed",current.model);trackError("video",e);
           setMessage(e.message);setJob(undefined);balance();return;
         }
         if(!(e instanceof VideoError) || ++failures>3) {
+          reportVideo("failed",current.model);trackError("video",e);
           setMessage(e instanceof VideoError ? e.message : "Could not retrieve a valid MP4. Resume to retry this job.");return;
         }
         setStage("Waiting to retry");
@@ -391,6 +429,7 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
       }
       await wait(document.hidden ? 15000 : Date.now()-start<30000 ? 3000 : 10000,signal);
     }
+    reportVideo("timeout",current.model);
     setMessage("Checking paused after 30 minutes. Resume to check this job.");
   }
   function generate() {
@@ -399,6 +438,7 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
       const now=await price(offer.quote,signal);
       signal.throwIfAborted();
       if(JSON.stringify(latest.current)!==capKey || now!==offer.price || !allowed(combinedUsd(frames,now),latest.current)) {
+        trackError("video",null,"price_changed");
         setOffers([]);setMessage("The price or limit changed. Prepare again to review a new quote.");return;
       }
       setStage("Submitting video");setOffers([]);
@@ -409,6 +449,7 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
         if(data?.model!==offer.m.id || typeof data.queue_id!=="string" || !data.queue_id) throw new Error();
         current={model:data.model,queue_id:data.queue_id,download_url:data.download_url};
       } catch(e) {
+        if(!signal.aborted) trackError("video",e);
         if(!signal.aborted) setMessage(e instanceof VideoError && e.status<500 ? e.message :
           (e instanceof VideoError ? e.message+" " : "")+
           "Check your Venice account before trying again. The submission may have gone through.");
@@ -416,6 +457,8 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
       }
       submitted.current = {prompt: offer.body.prompt, duration: offer.quote.duration,
         resolution: offer.quote.resolution ?? "", estimatedCostUsd: now};
+      submittedMeta.current = {input:settings.input.toLowerCase(), duration:offer.quote.duration,
+        resolution:offer.quote.resolution ?? "", sound:offer.quote.audio===true || !!offer.m.fixedAudio};
       cleaned.current.clear();quoted.current.set(current.queue_id,now);setJob(current);balance();
       await poll(current,signal);
     });
@@ -425,8 +468,8 @@ export function useVideo(active:boolean, texts:VeniceModel[], cap:PriceCeilingSe
     release(media.current);media.current=undefined;setOutput(undefined);setJob(undefined);setCleanupPending(false);
     setMessage("");setOffers([]);
   }
-  return {images,imageModel,setImageId,frameOpen,setFrameOpen,preview,attached,frames,sessionFrames,shape,frameWarning,generateFrame,attachFrame,
-    newClip:()=>setFrames(0),settings,edit,models,discover,enhance,setEnhance,enhanced,detailed,needsEnhancement,lookup,setLookup,
+  return {images,imageModel,setImageId,frameOpen,chooseFrame,framePrompt,setFramePrompt,discardFrame,preview,attached,frames,sessionFrames,shape,frameWarning,generateFrame,attachFrame,
+    newClip:()=>{setFrames(0);setFramePrompt("");},settings,edit,models,discover,enhance,setEnhance,enhanced,detailed,needsEnhancement,lookup,setLookup,
     original,restoreOriginal,rejected:enhancement==="rejected",offer,offers,prepare,generate,excluded,shorter,
     recent,historyError,playing,replay,updateHistory,
     stage,message,setMessage,job,percent,output,reset,cleanupPending,stop,cost,textModel,

@@ -22,7 +22,7 @@ test.beforeEach(async ({page})=>{
   });
   await page.goto("/");
   await page.getByRole("button",{name:"Video",exact:true}).click();
-  await page.getByLabel("Describe your video").fill("Talking presenter in a vertical video");
+  await page.getByLabel("Video prompt").fill("Talking presenter in a vertical video");
   await page.getByLabel("Enhance prompt",{exact:true}).uncheck();
 });
 

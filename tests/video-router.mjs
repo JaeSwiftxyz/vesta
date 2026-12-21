@@ -114,3 +114,19 @@ test("Unknown USD fails even with no ceiling",()=>{
  assert.equal(allowed(0,{enabled:false}),true);
  assert.equal(allowed(1,{enabled:true,maxUsd:0}),false);
 });
+test("Image to video never sends aspect_ratio, but Shape still sizes the starting frame",()=>{
+ const image="data:image/png;base64,AAAA";
+ const [item]=pick({input:"Animate",image,shape:"16:9"});
+ assert.equal(item.m.id,"slow-i2v");
+ assert.equal("aspect_ratio" in item.quote,false);
+ assert.equal("aspect_ratio" in item.body,false);
+ assert.equal(item.body.image_url,image);
+ // The image decides the shape, so a Shape the model does not list never blocks Animate.
+ assert.equal(pick({input:"Animate",image,shape:"1:1"}).length>0,true);
+ assert.equal("aspect_ratio" in pick({input:"Animate",image,shape:"1:1"})[0].body,false);
+ // Text to video keeps sending the chosen Shape.
+ assert.equal(pick({shape:"16:9"})[0].body.aspect_ratio,"16:9");
+ // Starting frame images keep using the selected Shape.
+ const [z]=imageModels([{id:"z-image-turbo",model_spec:{constraints:{aspectRatios:["9:16","16:9"]},pricing:{generation:{usd:0.01}}}}]);
+ assert.deepEqual(frameSize(z,"16:9"),{aspect_ratio:"16:9"});
+});

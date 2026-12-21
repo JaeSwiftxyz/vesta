@@ -3,7 +3,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { readBalances } from "../../server/balance.js";
 import { normalizeModelList } from "../../server/veniceModels.js";
 import { desktop } from "../config/mode";
-import { messageFromErrorPayload } from "../lib/errors";
+import { errorFromPayload } from "../lib/errors";
 import { browserToken, requestSignal } from "./credentials";
 
 const paths = { models: "models", balance: "api_keys/rate_limits", chat: "chat/completions" };
@@ -12,7 +12,7 @@ type Route = keyof typeof paths;
 function failed(status: unknown) {
   if (isPlanError(status)) return new PlanError();
   if (status === 499) return new DOMException("Stopped", "AbortError");
-  return new Error(messageFromErrorPayload(typeof status === "number" ? status : 503, null));
+  return errorFromPayload(typeof status === "number" ? status : 503, null);
 }
 
 async function direct(route: Route, payload?: object, signal?: AbortSignal) {
