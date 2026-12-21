@@ -1,3 +1,11 @@
+export class StatusError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export function messageFromErrorPayload(status: number, payload: unknown): string {
   if (status === 429) return "Venice is receiving too many requests. Wait a few seconds and try again.";
   if (status === 402) return "Your Venice balance is too low. Check your Venice account.";
@@ -7,4 +15,8 @@ export function messageFromErrorPayload(status: number, payload: unknown): strin
     if (typeof msg === "string" && msg.trim()) return msg;
   }
   return `Error ${status}: Something went wrong talking to Venice.`;
+}
+
+export function errorFromPayload(status: number, payload: unknown) {
+  return new StatusError(messageFromErrorPayload(status, payload), status);
 }

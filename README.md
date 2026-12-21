@@ -197,10 +197,39 @@ Run from code:
 
 - Your key, messages, instructions, images and chosen model go to Venice (`api.venice.ai`). Venice needs them to write each reply and bill you.
 - Browser and desktop: they go straight from your device. Run from code: they go through the helper on `127.0.0.1`, which only your own computer can reach.
-- Nothing is sent to me or to any other server. There are no ads, cookies, or personal tracking. The browser site uses Cloudflare Web Analytics, a cookieless page counter, to count visits. Fonts are bundled.
+- Your key, messages, prompts, files and chats are never sent to me or to any other server. There are no ads, cookies, or personal tracking. Fonts are bundled.
+- Vesta sends anonymous usage counts to `vesta.theblockchaingods.com` so I can see how many people use it and which features work. They never include anything you type or upload. See [Anonymous usage counts](#anonymous-usage-counts) below, including how to turn them off.
+- The browser site also uses Cloudflare Web Analytics, a cookieless page counter, to count visits.
 - GitHub hosts the browser version, so GitHub can see that a page was loaded, as with any website.
 - Chats, presets and cost totals stay on your device. They do not sync.
 - Links you open take you to other sites with their own rules. Vesta shows a warning first.
+
+### Anonymous usage counts
+
+Vesta counts how it is used, never who uses it or what they say. Each count is an event name with a few fixed labels, like "a reply finished, model X, Web Auto". The full list of events and the only values they can hold is in [`analytics/schema.js`](analytics/schema.js). The app, the local helper and the counter all drop anything not on that list.
+
+What is counted:
+
+- Opens, and whether this device has opened Vesta before today, this week or this month. This gives daily, weekly and monthly active totals.
+- A check every 5 minutes while Vesta is open and visible, to show how many people are using it right now.
+- One time steps: first visit, key saved, key worked, first reply or video, came back on a later day. Only yes or no is sent, never the key.
+- Where you first came from, as one label such as reddit, google, direct or other. Only the site name is kept, never the full address.
+- Chat replies and videos: finished, stopped or failed, which public Venice model was used, and which features were on, such as Auto, Web or Deep.
+- File types you attach, such as CSV, PDF or image, and how many. Never names or contents.
+- Settings you switch on or off, links to Venice, GitHub or tips that you open, and saved chat exports.
+- Errors as a status number and a short kind, such as 402 low balance. Never the error text.
+- The app version, Browser, Desktop or Local, and your type of operating system.
+
+What is never sent: your key, messages, prompts, instructions, replies, file names or contents, chat titles, balances, costs, IP address, user ID, device ID or anything else that could identify you. Vesta keeps a small note on your device, stored as `vesta-analytics-v1`, so it can tell a returning device from a new one without any ID. That note never leaves your device. Only the yes or no answers above do.
+
+Counts are stored in Cloudflare Workers Analytics Engine for three months. Only I can see them, behind a Cloudflare Access login. The counter has logging turned off and does not record IP addresses.
+
+How to turn them off:
+
+- Browser and desktop: open **Settings** and uncheck **Share anonymous usage counts**.
+- Browsers with Global Privacy Control or Do Not Track turned on send nothing.
+- Run from code: set `VESTA_ANALYTICS=off` in `.env` and restart.
+- Desktop builds you compile on your own computer send nothing.
 
 ### How to remove your key
 
@@ -218,7 +247,7 @@ Only [vesta.theblockchaingods.com](https://vesta.theblockchaingods.com) and [Git
 
 1. Click the version in the app footer to see the exact code.
 2. Review [GitHub Actions](https://github.com/TheBlockchainGods/vesta/actions).
-3. In the browser version, press F12, open Network and send a message. Chat requests go only to `api.venice.ai`. The only other request is Cloudflare's cookieless visit count. Keep request details private because they include your key.
+3. In the browser version, press F12, open Network and send a message. Chat requests go only to `api.venice.ai`. The only other requests are Cloudflare's cookieless visit count and the anonymous usage counts sent to `/api/e` on the same site. Open one to see exactly what it holds. Keep Venice request details private because they include your key.
 
 [Report vulnerabilities privately](SECURITY.md).
 
@@ -258,7 +287,11 @@ Browser and desktop: open Settings, then click Forget key. Run from code: clear 
 
 ### Does it send my chats anywhere?
 
-Vesta sends the conversation to Venice for each reply. Anonymized models can use other providers. Web search and link reading can involve outside services. Use Private only in Auto and set Web to Off to limit sharing. Vesta saves chat history on your device.
+Vesta sends the conversation to Venice for each reply. Anonymized models can use other providers. Web search and link reading can involve outside services. Use Private only in Auto and set Web to Off to limit sharing. Vesta saves chat history on your device and never sends your chats to me.
+
+### Does Vesta track me?
+
+Not you personally. Vesta sends anonymous usage counts, like how many people opened it today and which models replied, so I can improve it. They never include your key, messages, files or anything that identifies you, and there is no user ID. Turn them off in Settings, or with VESTA_ANALYTICS=off in .env when you run from code.
 
 ### Can I use it on my phone?
 

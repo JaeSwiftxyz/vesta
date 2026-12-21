@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { cleanBatch } from "../analytics/schema.js";
 
 test("frame and policy", async ({ page }) => {
   await page.goto("/frame");
@@ -96,9 +97,14 @@ test("browser controls, storage and safe links with dummy data", async ({ page, 
   const reply = "[Outside](https://example.org/path?q=1) [Blocked](file:///hello) [Script](javascript:alert) [Custom](wallet:pay) [Data](data:text/plain,hi) [Official](https://venice.ai) ![Image](https://example.org/pixel)";
   let body;
   let leaks = 0;
+  const usage: string[] = [];
   await context.route("**/*", async route => {
     const request = route.request();
     const url = new URL(request.url());
+    if (url.origin === "http://127.0.0.1:48123" && url.pathname === "/api/e" && request.method() === "POST") {
+      usage.push(request.postData() ?? "");
+      return route.fulfill({ status: 204 });
+    }
     if (url.origin === "http://127.0.0.1:48123" && !url.pathname.startsWith("/api/")) return route.continue();
     if (url.hostname !== "api.venice.ai") {
       if (!request.isNavigationRequest()) leaks++;
@@ -228,4 +234,10 @@ test("browser controls, storage and safe links with dummy data", async ({ page, 
   expect(await stores()).toEqual([0,0]);
   expect(errors).toEqual([]);
   expect(leaks).toBe(0);
+  expect(usage.length).toBeGreaterThan(0);
+  for (const sent of usage) {
+    const batch = JSON.parse(sent);
+    expect(cleanBatch(batch)).toEqual(batch);
+    expect(sent).not.toMatch(/dummy-test-only|Hello|example\.org|Be brief|Outside/);
+  }
 });

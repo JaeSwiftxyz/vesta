@@ -2,6 +2,7 @@
 
 use tauri::Manager;
 
+mod analytics;
 mod credentials;
 mod venice;
 mod video;
@@ -20,7 +21,8 @@ fn main() {
             credentials::status, credentials::save, credentials::forget,
             video::video_request, video::video_read, video::video_cancel, video::video_discard, video::video_save,
             video::video_save_history,
-            venice::models, venice::balance, venice::chat, venice::stop
+            venice::models, venice::balance, venice::chat, venice::stop,
+            analytics::track
         ])
         .run(tauri::generate_context!())
         .expect("Could not launch Vesta");

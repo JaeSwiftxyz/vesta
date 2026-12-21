@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 
 const site = "https://vesta.theblockchaingods.com/";
 const repo = "https://github.com/TheBlockchainGods/vesta";
+const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
 function readFaq() {
   const readme = readFileSync(new URL("./README.md", import.meta.url), "utf8");
@@ -70,7 +71,7 @@ export default defineConfig(({ mode, command }) => {
     browser ? "script-src 'self' https://static.cloudflareinsights.com" : "script-src 'self'",
     "script-src-attr 'none'", "style-src 'self'", "style-src-attr 'none'", "font-src 'self'",
     "img-src 'self' data: blob:",
-    browser ? "connect-src https://api.venice.ai https://cloudflareinsights.com" : "connect-src https://api.venice.ai",
+    browser ? "connect-src 'self' https://api.venice.ai https://cloudflareinsights.com" : "connect-src https://api.venice.ai",
     "media-src blob:",
     "frame-src 'none'", "worker-src 'self'", "manifest-src 'self'", "form-action 'none'"
   ].join("; ");
@@ -86,7 +87,7 @@ export default defineConfig(({ mode, command }) => {
   return {
     base: "/",
     envDir: standalone || command === "build" ? false : process.cwd(),
-    define: { __REVISION__: JSON.stringify(revision), __VESTA_FAQ__: JSON.stringify(faq) },
+    define: { __REVISION__: JSON.stringify(revision), __APP_VERSION__: JSON.stringify(version), __VESTA_FAQ__: JSON.stringify(faq) },
     build: {
       ...(standalone && { outDir: browser ? "dist-browser" : "dist-desktop", assetsInlineLimit: 0 }),
       rollupOptions: {

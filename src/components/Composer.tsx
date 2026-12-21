@@ -12,6 +12,7 @@ import type { AttachedFile } from "../lib/attachments.js";
 import { sendShortcut, shouldSend } from "../lib/enterKey.js";
 import { extractPdf } from "../lib/pdfLoader";
 import { analyzeAttachment } from "../lib/fileContext";
+import { trackFiles, trackToggle } from "../lib/analytics";
 
 const touchScreen = () => matchMedia("(pointer: coarse)").matches;
 const appleKeys = () => /Mac|iPhone|iPad/i.test(navigator.platform);
@@ -109,6 +110,7 @@ export function Composer({
   }, [text]);
 
   function readImages(list: File[]) {
+    trackFiles(list.map(file => file.name || "image.png"));
     list.forEach((file) => {
       const reader = new FileReader();
       setImagesReading(n => n + 1);
@@ -162,7 +164,10 @@ export function Composer({
         if (result.ok) added.push(result.attachment);
         else errors.push(result.error);
       }
-      if (added.length) errors.push(...onFilesAdded(added));
+      if (added.length) {
+        errors.push(...onFilesAdded(added));
+        trackFiles(added.map(file => file.name));
+      }
     }
     if (currentChat.current === chatId) setProblems(errors);
   }
@@ -293,12 +298,18 @@ export function Composer({
         <div className="composer-actions">
           <ModelSelect models={models} value={modelId} onChange={onModel} disabled={!!disabled || streaming} />
           <div className="pill">
-            <button type="button" onClick={() => change({ web: nextWeb[web] })}>Web: {web[0].toUpperCase() + web.slice(1)}</button>
+            <button type="button" onClick={() => {
+              change({ web: nextWeb[web] });
+              trackToggle("web", nextWeb[web]);
+            }}>Web: {web[0].toUpperCase() + web.slice(1)}</button>
             <InfoTip label="Web" text={webTip[web]} />
           </div>
           <div className="pill">
             <button type="button" aria-pressed={autoIntent.needsCodeOrReasoning}
-              onClick={() => change({ needsCodeOrReasoning: !autoIntent.needsCodeOrReasoning })}>Deep</button>
+              onClick={() => {
+                change({ needsCodeOrReasoning: !autoIntent.needsCodeOrReasoning });
+                trackToggle("deep", !autoIntent.needsCodeOrReasoning);
+              }}>Deep</button>
             <InfoTip label="Deep" text="Give difficult questions more thinking time. Auto will favor stronger reasoning models. Replies may take longer and cost more." />
           </div>
           <div className="pill">

@@ -6,12 +6,14 @@ import { useVideo, usd } from "../hooks/useVideo";
 import { combinedUsd, type ImageModel, durationOptions, modelResolution, resolutionKey, resolutionLabel, visibleResolutions, type Input } from "../lib/videoRouter";
 import { enabledLimit } from "../lib/priceCeiling";
 import { InfoTip } from "./InfoTip";
+import { openPopup, Popup } from "./Popup";
+import { modelLabel, track, trackToggle } from "../lib/analytics";
 import type { PriceCeilingSettings, VeniceModel } from "../types";
 
 export const videoTips = {
   mode: "Auto compares live prices across compatible models for you, while Manual lets you pick the exact model and settings.",
   quality: "Best Quality favors the strongest models, Balanced weighs quality against price, and Fast & Cheap picks the lowest verified price.",
-  shape: "The frame of your video, such as 16:9 for widescreen, 9:16 for phones or 1:1 for square.",
+  shape: "The frame of your video, such as 16:9 for widescreen, 9:16 for phones or 1:1 for square. When you start from an image, the video keeps that image's shape, and Shape is only used to create the starting frame.",
   duration: "How long the clip runs, and longer clips usually cost more.",
   resolution: "How sharp the video looks, and higher resolutions usually cost more and take longer.",
   sound: "Auto adds sound when a model can, With Sound only uses models that make audio, and Silent skips models that always add sound.",
@@ -90,6 +92,9 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
   const [dragging, setDragging] = useState(false);
   const [file, setFile] = useState<{ name: string; size: number }>();
   const picker = useRef<HTMLInputElement>(null);
+  const frameHelp = useRef<HTMLDialogElement>(null);
+  // An image the user added themselves, as opposed to one made here.
+  const uploaded = !!s.image && !v.attached;
   const selected = v.models.find(m => m.id === s.manual);
   const pool = selected ? [selected] : v.models;
   const matches = v.models.filter(m => (m.name + " " + m.id).toLowerCase().includes(search.toLowerCase()) &&
@@ -130,7 +135,10 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
     <div className="ceiling-row">
       <label className="switch">
         <input type="checkbox" role="switch" aria-label="Price ceiling" checked={cap.enabled}
-          onChange={e => update({ enabled: e.target.checked, maxUsd: enabledLimit(cap.maxUsd) })} />
+          onChange={e => {
+            update({ enabled: e.target.checked, maxUsd: enabledLimit(cap.maxUsd) });
+            trackToggle("price_ceiling", e.target.checked);
+          }} />
         <span aria-hidden="true">{cap.enabled ? "On" : "Off"}</span>
       </label>
       {cap.enabled && <label className="money">
@@ -156,6 +164,7 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
           <div className="segmented" role="group" aria-label="Video mode">
             {["Auto", "Manual"].map(mode => <button key={mode} type="button" className="btn" disabled={!!stage}
               aria-pressed={manual === (mode === "Manual")} onClick={() => {
+                if (manual !== (mode === "Manual")) trackToggle("video_manual", mode === "Manual");
                 setManual(mode === "Manual"); v.setImageId(""); edit({ manual: "", negative: "" }); v.setEnhance(mode === "Auto" && !v.detailed && !v.attached);
               }}>{mode}</button>)}
           </div>
@@ -167,13 +176,14 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
         <div className="video-panel prompt-panel">
           <label htmlFor={uid + "prompt"}>{enhanced
             ? `Enhanced prompt (${[...s.prompt].length} characters; original was ${[...v.original].length} characters)`
-            : "Describe your video"}</label>
-          <textarea id={uid + "prompt"} rows={4} placeholder="A slow flight over a misty forest at sunrise"
+            : "Video prompt"}</label>
+          <textarea id={uid + "prompt"} rows={4}
+            placeholder={v.attached ? "Slow push in while the character turns toward the camera" : "A slow flight over a misty forest at sunrise"}
             value={s.prompt} onChange={e => edit({ prompt: e.target.value })} />
           <div className="prompt-foot">
             <div className="enhance">
               <label className="check">
-                <input type="checkbox" checked={v.enhance} onChange={e => { v.setEnhance(e.target.checked); edit({}); }} />
+                <input type="checkbox" checked={v.enhance} onChange={e => { v.setEnhance(e.target.checked); edit({}); trackToggle("enhance_prompt", e.target.checked); }} />
                 Enhance prompt
               </label>
               <InfoTip label="Enhance prompt" text={videoTips.enhance} />
@@ -197,6 +207,47 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
             (v.cost === "unknown" ? "Price unavailable." : "Estimated cost " + usd(Number(v.cost.toPrecision(4))) + ".") : "No text model available. Your original prompt will be used."}</small>}
         </div>
 
+        <div className="video-panel frame-option">
+          <div className="enhance">
+            <label className="check">
+              <input type="checkbox" checked={v.frameOpen} disabled={uploaded}
+                onChange={e => v.chooseFrame(e.target.checked)} />
+              Create a starting frame image first
+            </label>
+            <button type="button" className="info-tip" aria-label="About starting frames" aria-haspopup="dialog"
+              onClick={e => openPopup(frameHelp.current, e.currentTarget)}>
+              <span aria-hidden="true">i</span>
+            </button>
+          </div>
+          {uploaded && <small>You added your own image below. Remove it if you would rather create a starting frame here.</small>}
+          {!uploaded && !v.frameOpen && !v.attached && <small>Optional. Preview a low cost still image before you pay for video.</small>}
+          {v.frameOpen && !uploaded && <section className="frame-panel" aria-label="Starting frame">
+            <label htmlFor={uid + "frame-prompt"}>Starting frame prompt</label>
+            <textarea id={uid + "frame-prompt"} rows={3} placeholder="A knight in silver armor in a misty forest at sunrise, wide shot"
+              value={v.framePrompt} onChange={e => v.setFramePrompt(e.target.value)} />
+            <small>Describe the still image only. Describe the camera movement and action in the Video prompt box above.</small>
+            {manual && v.images.length > 0 && <Field id={uid + "image-model"} label="Image model">
+              <select id={uid + "image-model"} value={v.imageModel.id} onChange={e => v.setImageId(e.target.value)}>
+                {v.images.map(m => <option key={m.id} value={m.id}>{m.name} ({frameLabel(m)})</option>)}
+              </select>
+            </Field>}
+            {v.preview && <img src={v.preview.url} alt="Starting frame preview" />}
+            {v.imageModel && <p>{v.preview ? "Next frame" : "One starting frame"} with {v.imageModel.name} at {v.shape}
+              {v.imageModel.price !== undefined && <> costs <strong>{frameCost} USD</strong></>}.</p>}
+            {(v.preview || v.sessionFrames > 0) && <p>Spent on frames so far: {usd(v.sessionFrames)}</p>}
+            {v.attached && !v.preview && <p>Your starting frame is attached below. You can make a different one if you like.</p>}
+            {!s.image && !v.preview && <small>Generate a frame and choose Use as starting frame to continue, or turn this option off.</small>}
+            {v.frameWarning && <p role="alert">{v.frameWarning}</p>}
+            <div className="video-actions">
+              {v.preview && <button type="button" className="btn btn-primary"
+                onClick={() => { setFile(undefined); v.attachFrame(); }}>Use as starting frame</button>}
+              <button type="button" className={v.preview || v.attached ? "btn" : "btn btn-primary"} disabled={!!v.frameWarning || !v.framePrompt.trim()}
+                onClick={() => void v.generateFrame()}>{v.preview || v.attached ? "Retry frame (" + frameCost + ")" : "Generate starting frame for " + frameCost}</button>
+              {v.preview && <button type="button" className="btn btn-ghost" onClick={v.discardFrame}>Discard frame</button>}
+            </div>
+          </section>}
+        </div>
+
         <div className={"video-drop" + (dragging ? " dragging" : "") + (s.image ? " filled" : "")}
           onDragOver={e => { e.preventDefault(); if (!locked) setDragging(true); }}
           onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false); }}
@@ -206,7 +257,7 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
           {s.image ? <div className="drop-preview">
             <img src={s.image} alt="Video input" />
             <div className="drop-info">
-              {v.attached && s.input === "Animate" && <p>Starting frame attached. Your video will animate from this exact opening image.</p>}
+              {v.attached && s.input === "Animate" && <p>Starting frame attached. Your video will animate from this exact opening image. Next, describe the camera movement and action in the Video prompt box.</p>}
               <strong>{file?.name ?? "Image added"}</strong>
               <small>{file ? size(file.size) + ". " : ""}Sent to Venice only when you generate.</small>
               <div className="segmented small" role="group" aria-label="Use image as">
@@ -237,7 +288,10 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
               options={["Text", "Animate", "Reference"].map(x => ({ value: x, label: x }))}
               set={value => { setFilter(value); edit({ manual: "" }); }} />
             <Field id={uid + "model"} label="Video model">
-              <select id={uid + "model"} value={s.manual} onChange={e => edit({ manual: e.target.value, duration: "", shape: "", resolution: "" })}>
+              <select id={uid + "model"} value={s.manual} onChange={e => {
+                edit({ manual: e.target.value, duration: "", shape: "", resolution: "" });
+                if (e.target.value) track("model_pick", { where: "video", model: modelLabel(e.target.value, v.models) });
+              }}>
                 <option value="">Choose a model</option>
                 {matches.map(m => <option key={m.id} value={m.id}>{m.name} ({m.inputs.join(", ")}{m.audio ? ", Sound" : m.fixedAudio ? ", Built in sound" : ""})</option>)}
               </select>
@@ -268,35 +322,13 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
 
         {v.warning && <p role="alert">{v.warning}</p>}
         <div className="video-actions">
-          <button type="button" className="btn btn-primary" disabled={v.frameOpen || !!v.warning || !s.prompt.trim() || !v.models.length ||
+          <button type="button" className="btn btn-primary" disabled={(v.frameOpen && !s.image) || !!v.warning || !s.prompt.trim() || !v.models.length ||
             (manual && !matches.some(m => m.id === s.manual))} onClick={() => void v.prepare()}>Prepare video</button>
-          {!s.image && !v.frameOpen && <button type="button" className="btn" disabled={!s.prompt.trim()}
-            onClick={() => { edit({}); v.setFrameOpen(true); }}>Make starting frame ({frameCost})</button>}
-          {manual && <button type="button" className="btn" disabled={v.frameOpen || !s.prompt.trim() || !matches.length || !!v.warning}
+          {manual && <button type="button" className="btn" disabled={!s.prompt.trim() || !matches.length || !!v.warning}
             onClick={() => void v.prepare(matches)}>Compare model prices</button>}
           <button type="button" className="btn btn-ghost refresh" onClick={() => void v.discover()}>Refresh models</button>
         </div>
 
-        {v.frameOpen && <section className="video-panel frame-panel" aria-label="Starting frame">
-          {manual && v.images.length > 0 && <Field id={uid + "image-model"} label="Image model">
-            <select id={uid + "image-model"} value={v.imageModel.id} onChange={e => v.setImageId(e.target.value)}>
-              {v.images.map(m => <option key={m.id} value={m.id}>{m.name} ({frameLabel(m)})</option>)}
-            </select>
-          </Field>}
-          {v.preview && <img src={v.preview.url} alt="Starting frame preview" />}
-          {v.imageModel && <p>{v.preview ? "Next frame" : "One starting frame"} with {v.imageModel.name} at {v.shape}
-            {v.imageModel.price !== undefined && <> costs <strong>{frameCost} USD</strong></>}.</p>}
-          {!v.preview && <small>Uses your prompt as written. You can review the video price before buying the video.</small>}
-          {(v.preview || v.sessionFrames > 0) && <p>Spent on frames so far: {usd(v.sessionFrames)}</p>}
-          {v.frameWarning && <p role="alert">{v.frameWarning}</p>}
-          <div className="video-actions">
-            {v.preview && <button type="button" className="btn btn-primary" disabled={!s.prompt.trim()}
-              onClick={() => { setFile(undefined); void v.attachFrame(); }}>Use as starting frame</button>}
-            <button type="button" className={v.preview ? "btn" : "btn btn-primary"} disabled={!!v.frameWarning || !s.prompt.trim()}
-              onClick={() => void v.generateFrame()}>{v.preview ? "Retry frame (" + frameCost + ")" : "Generate starting frame for " + frameCost}</button>
-            <button type="button" className="btn btn-ghost" onClick={removeImage}>{v.preview ? "Discard frame" : "Cancel"}</button>
-          </div>
-        </section>}
 
         {(excluded || shorter) && <div className="video-panel" role="status">
           {excluded && o && <p>Your {usd(cap.maxUsd)} ceiling left out {excluded.m.name} ({excluded.quote.duration}{excluded.quote.resolution && ", " + resolutionLabel(excluded.quote.resolution)}) at {usd(excluded.price)}. Vesta picked {o.m.name} at {usd(o.price)} instead.</p>}
@@ -397,5 +429,20 @@ export default function VideoWorkspace({ active, texts, cap, update, balance, sp
         </div>}
       </section>
     </div>
+    <Popup panel={frameHelp} className="trust" label="About starting frames">
+      <h2>About starting frames</h2>
+      <h3>What it is for</h3>
+      <p>A starting frame is a still image that your video begins from. It costs much less than a video, so you can preview the exact characters, lighting and framing before you pay for video generation.</p>
+      <h3>Why it helps</h3>
+      <p>Video models lock onto the look, lighting and subjects in your starting frame. That gives you much more consistent results and avoids wasting money on a bad clip.</p>
+      <h3>How to use it</h3>
+      <ol>
+        <li>Describe the still image in the Starting frame prompt box.</li>
+        <li>Click Generate starting frame until you like the preview, then click Use as starting frame.</li>
+        <li>Describe the camera movement and action in the Video prompt box.</li>
+        <li>Prepare the video, review the price and generate it.</li>
+      </ol>
+      <button type="button" className="btn btn-primary" data-popup-focus onClick={() => frameHelp.current?.close()}>Got it</button>
+    </Popup>
   </section>;
 }

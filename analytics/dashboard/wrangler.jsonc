@@ -1,0 +1,14 @@
+{
+  // Private dashboard. Put stats.theblockchaingods.com behind a Cloudflare Access application first.
+  // Required secrets: ACCOUNT_ID, ACCESS_TEAM_DOMAIN, ACCESS_AUD, ANALYTICS_TOKEN (Account Analytics Read).
+  "name": "vesta-stats",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "stats.theblockchaingods.com", "custom_domain": true }
+  ],
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "observability": { "enabled": true, "traces": { "enabled": true } }
+}

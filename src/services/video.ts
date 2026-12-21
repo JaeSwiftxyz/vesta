@@ -60,7 +60,7 @@ export async function videoRequest(action:Action, payload:object, stop:AbortSign
   });
   if(!res.ok) {
     const data = await res.json().catch(()=>null);
-    throw new VideoError(res.status,{...data?.error,...data,retryAfter:res.headers.get('retry-after') || undefined});
+    throw new VideoError(res.status,{...(data?.error && typeof data.error==="object" ? data.error : {}),...data,retryAfter:res.headers.get('retry-after') || undefined});
   }
   if(action==="revoke") return {};
   if(binary && /^video\/mp4\b/i.test(res.headers.get("content-type") || "")) return {blob: await readVideo(res)};

@@ -1,0 +1,30 @@
+export type App = "browser" | "desktop" | "local";
+export type Value = string | boolean | number;
+export type UsageEvent = { e: string; p: Record<string, Value> };
+export type Batch = { app: App; v: string; events: UsageEvent[] };
+
+export const ENDPOINT: string;
+export const MAX_EVENTS: number;
+export const MAX_BYTES: number;
+export const APPS: App[];
+export const SOURCES: string[];
+export const ERROR_KINDS: string[];
+export const TOGGLES: string[];
+export const LINKS: string[];
+export const EVENTS: Record<string, Record<string, string | string[]>>;
+
+export function isModelId(value: unknown): boolean;
+export function cleanEvent(event: unknown): UsageEvent | null;
+export function cleanBatch(batch: unknown, app?: App): Batch | null;
+export function dataPoint(app: App, v: string, event: UsageEvent): { indexes: string[]; blobs: string[]; doubles: number[] };
+export function blobColumn(event: string, prop: string): string;
+export function utcDay(date: Date): string;
+export function utcMonth(date: Date): string;
+export function isoWeek(date: Date): string;
+export function daysBetween(from: string, to: string): number;
+export function ageBucket(days: number): string;
+export function afterBucket(days: number): string;
+export function sourceFrom(search: string, referrer: string, ownHost: string): string;
+export function fileCategory(name: string): string;
+export function errorKind(code: number): string;
+export function assetPlatform(name: string): string;
