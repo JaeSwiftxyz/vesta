@@ -69,7 +69,12 @@ export function errorDetail(body: ErrorBody | null | undefined) {
   const raw = [body?.message, body?.detail, typeof error === "string" ? error : (error as {message?:unknown} | null | undefined)?.message]
     .find(v => typeof v === "string" && v.trim());
   if (typeof raw !== "string") return "";
-  let text = raw.replace(/<[^>]*>/g, "")
+  let text = raw;
+  for (let prev = ""; prev !== text;) {
+    prev = text;
+    text = text.replace(/<[^<>]*>/g, "");
+  }
+  text = text.replace(/[<>]/g, "")
     .replace(/data:[^\s"']+/gi, " ")
     .replace(/\bhttps?:\/\/\S+/gi, " ")
     .replace(/\b(?:Bearer|Basic)\s+\S+/gi, " ")
