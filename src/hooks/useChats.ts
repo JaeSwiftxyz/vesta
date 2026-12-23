@@ -125,6 +125,14 @@ export function useChats(defaultModel: string) {
     });
   }
 
+  // Only adds. A chat that is already here is never overwritten.
+  function restoreChats(incoming: ChatSession[]) {
+    const seen = new Set(latest.current.chats.map((c) => c.id));
+    const added = incoming.filter((c) => !seen.has(c.id) && !!seen.add(c.id));
+    if (added.length) setChats((prev) => [...prev, ...added]);
+    return added;
+  }
+
   function updateActive(patch: Partial<ChatSession>) {
     if (!activeId) return;
     setChats((prev) =>
@@ -191,6 +199,7 @@ export function useChats(defaultModel: string) {
     createChat,
     renameChat,
     deleteChat,
+    restoreChats,
     updateActive,
     setMessages,
     appendUsage,

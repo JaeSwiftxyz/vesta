@@ -318,3 +318,4 @@ import "./video-history.mjs";
 import "./attachments.mjs";
 import "./pdf-text.mjs";
 import "./v1-3.mjs";
+import "./chat-backup.mjs";

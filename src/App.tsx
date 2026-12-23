@@ -138,6 +138,7 @@ export default function App() {
     createChat,
     renameChat,
     deleteChat,
+    restoreChats,
     updateActive,
     setMessages,
     appendUsage,
@@ -399,6 +400,11 @@ export default function App() {
           setFiles([], id);
           deleteChat(id);
         }}
+        onRestore={incoming => {
+          const added = restoreChats(incoming);
+          for (const chat of added) deletedChats.current.delete(chat.id);
+          return added.length;
+        }}
       />
 
       <main className={video?"main showing-video":"main"}>
@@ -462,7 +468,8 @@ export default function App() {
               <BalanceBadge usd={balance.usd} diem={balance.diem} needsKey={standalone && !hasKey} />
               <CostBadge lastReplyUsd={null} chatUsd={0} allTimeUsd={allTimeUsd} hasReply={false} video={videoSpend} view="video" />
             </div>}
-          </nav>          <div id="chat-controls" className="controls-panel" data-collapsed={controlsCollapsed}
+          </nav>
+          <div id="chat-controls" className="controls-panel" data-collapsed={controlsCollapsed}
             aria-hidden={controlsCollapsed} inert={controlsCollapsed}>
           <div className="controls-inner">
           <div className="topbar-center">

@@ -2,6 +2,7 @@ import { browser, desktop, tagline } from "../config/mode";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import type { ChatSession } from "../types";
 import { openPopup, Popup } from "./Popup";
+import { makeBackup, readBackup } from "../lib/chatBackup.js";
 
 const drawerQuery = "(max-width: 900px)";
 function watchDrawer(update: () => void) {
@@ -19,6 +20,7 @@ export function Sidebar({
   onNew,
   onRename,
   onDelete,
+  onRestore,
 }: {
   chats: ChatSession[];
   activeId: string | null;
@@ -27,8 +29,38 @@ export function Sidebar({
   onNew: () => void;
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
+  onRestore: (chats: ChatSession[]) => number;
 }) {
   const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+
+  function backUp() {
+    const url = URL.createObjectURL(new Blob([makeBackup(chats)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `vesta-chats-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatus("");
+  }
+
+  // Made on demand so the page keeps a single file input, the attachment one.
+  function pickBackup() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = () => { if (input.files?.[0]) void restore(input.files[0]); };
+    input.click();
+  }
+
+  async function restore(file: File) {
+    try {
+      const added = onRestore(readBackup(await file.text()));
+      setStatus(added ? `Restored ${added} ${added === 1 ? "chat" : "chats"}.` : "Those chats are already here.");
+    } catch (error) {
+      setStatus((error as Error).message);
+    }
+  }
   const [action, setAction] = useState<{ kind: "rename" | "delete"; chat: ChatSession }>();
   const actionPanel = useRef<HTMLDialogElement>(null);
   const actionTrigger = useRef<HTMLButtonElement>(null);
@@ -72,6 +104,11 @@ export function Sidebar({
             aria-label="Search chats"
             onChange={(e) => setQuery(e.target.value)}
           />
+          <div className="key-actions">
+            <button type="button" className="btn btn-ghost tiny" onClick={backUp}>Back up chats</button>
+            <button type="button" className="btn btn-ghost tiny" onClick={pickBackup}>Restore</button>
+          </div>
+          <p className="chat-meta backup-status" role="status">{status}</p>
         </div>
 
         <div className="chat-list" role="list">
