@@ -297,7 +297,7 @@ for (const width of [390, 1440]) {
       const calls = await setup(page, "PRO_ONLY_MODEL");
       await send(page);
       await expect(page.locator(".reply-note")).toContainText("Auto used quick");
-      expect(calls.map(c => c.model)).toEqual(["expert", "quick"]);
+      await expect.poll(() => calls.map(c => c.model)).toEqual(["expert", "quick"]);
       await expect(page.locator(".bubble.user")).toHaveCount(1);
       await button(page, "Advanced").click();
       await page.getByRole("checkbox", { name: "Price ceiling" }).check();
