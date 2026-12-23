@@ -41,7 +41,7 @@ export function Sidebar({
     link.download = `vesta-chats-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
     URL.revokeObjectURL(url);
-    setStatus("");
+    setStatus("Backup saved. Check your Downloads folder.");
   }
 
   // Made on demand so the page keeps a single file input, the attachment one.

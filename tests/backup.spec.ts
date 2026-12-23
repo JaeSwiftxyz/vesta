@@ -26,6 +26,7 @@ test("chats can be backed up, deleted and restored without overwriting", async (
   await page.getByRole("button", { name: "Back up chats" }).click();
   const saved = readFileSync(await (await download).path(), "utf8");
   expect(saved).toContain("Restored chat");
+  await expect(status).toHaveText("Backup saved. Check your Downloads folder.");
 
   await page.reload();
   await expect(page.locator(".chat-title", { hasText: "Restored chat" })).toHaveCount(1);
