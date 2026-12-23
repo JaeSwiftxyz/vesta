@@ -281,8 +281,9 @@ test.describe("Enter key on desktop", () => {
 
   test("the send tooltip explains the shortcut", async ({ page }) => {
     await setup(page);
+    const shortcut = await page.evaluate(() => /Mac|iPhone|iPad/i.test(navigator.platform) ? "Cmd+Enter" : "Ctrl+Enter");
     await page.getByRole("button", { name: "About Send" }).hover();
-    await expect(page.getByRole("tooltip")).toContainText("Ctrl+Enter");
+    await expect(page.getByRole("tooltip")).toContainText(shortcut);
   });
 });
 
